@@ -75,7 +75,6 @@
       <li>TorchTitan for training workloads</li>
     </ul>
     <p>It also offers an optional Hugging Face login (a read-only token is enough), and logs to <span class="mono">~/.twc-setup/logs/setup.log</span>.</p>
-    <p id="pwline" style="display:none">Password: the same one you used to log in to this site.</p>
     <div class="cmd card"><pre class="mono" id="install"></pre><button data-copy="install">Copy</button></div>
     <div class="status" id="boxstatus"><span class="dot"></span><span id="boxtext">Waiting for a box to start streaming…</span></div>
     <div id="busy" class="busy" style="display:none"><b>Something is already using your GPUs</b> (<span id="busymem"></span>), and the workloads below won't fit beside it.
@@ -392,7 +391,7 @@ nohup ${PY} ~/.twc-setup/pd_proxy.py --host 127.0.0.1 --port 8192 \\
   }
 
   const oneLiners = () => { setCmd("install", fetchAndRun("setup.py", `--node ${node}`));
-    setCmd("sched", fetchAndRun("slurm_reporter.py", `install --install-slurm --node ${node}`)); $("pwline").style.display = SITE_PW ? "" : "none"; };
+    setCmd("sched", fetchAndRun("slurm_reporter.py", `install --install-slurm --node ${node}`)); };
   oneLiners(); setCmd("stop", STOP.join("\n"));
   fetch("/api/site").then(r => r.json()).then(d => { SITE_PW = !!d.password; oneLiners(); }).catch(() => {});
   render();
