@@ -5,7 +5,7 @@
     { label: "Overview", href: "/overview", match: p => p === "/overview" },
     { label: "Replay demo", href: "/replay", match: p => p === "/replay" },
     { label: "BYOG", href: "/byog", match: p => p === "/byog" || p === "/walkthrough" },   // "Bring Your Own GPUs" (renamed from Walkthrough 2026-11-28)
-    // The IVO view is switched off for now (see TODOS.md). To bring it back: restore this line and the /ivo route in app.py.
+    // The IVO view is switched off for now. To bring it back: restore this line and the /ivo route in app.py.
     // { label: "IVO", href: "/ivo", match: p => p === "/ivo" },
   ];
   const style = document.createElement("style");

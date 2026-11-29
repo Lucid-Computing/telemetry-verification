@@ -2,11 +2,11 @@
 from each threshold.
 
     pip install -r requirements-eval.txt
-    python evaluate.py                    # downloads the needed files (~230 MB) from Hugging Face, then prints the table
-    python evaluate.py --runs DIR         # use a local copy of the dataset's runs/ folder instead
+    python analysis/evaluate.py                    # downloads the needed files (~230 MB) from Hugging Face, then prints the table
+    python analysis/evaluate.py --runs DIR         # use a local copy of the dataset's runs/ folder instead
 
 Data: https://huggingface.co/datasets/Atharva-N/telemetry-verification (pinned by REVISION below).
-Rules: node/rules/ (the same code the live demo runs; rules.md says them in plain words).
+Rules: ../node/rules/ (the same code the live demo runs; rules.md says them in plain words).
 
 For every recording, the measured stretch (training steps, or each load level) is judged every 10 s exactly as the
 demo does, with one job over all 8 GPUs declared inference, so every rule computes its number. Each row shows that

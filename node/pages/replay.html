@@ -749,14 +749,14 @@ const pane = (title, body, right = "", attrs = "") => `<section class="pane"${at
 function pillsRaw(on) {
   const kind = KIND[st.raw], K = kind && KINDS[kind], W = rawWorld(), c = W.cell;
   const n0 = W.nodes.find(n => n.rec && !n.rec.startsWith("x:")), r0 = n0 && IDX.recs[n0.rec], ext = st.raw === 2 && st.side.some(q => q.k === "ext");
-  const code = c ? (kind === "pre" ? [ghA("setup.py#L110", "TorchTitan recipe (setup.py)")]
+  const code = c ? (kind === "pre" ? [ghA("box/setup.py#L110", "TorchTitan recipe (setup.py)")]
       : [...new Set(c.nodes.map(([, rec]) => ({ i1: "tp8", i5: "tp8", i2: "ep8", i4: "ep8", i3p: "pd_prefill", i3d: "pd_decode" })[rec]))].map(f => ghA(`recording/server/${f}.sh`))
           .concat(c.nodes.length > 1 ? [ghA("recording/pd.sh")] : []))
     : [ghA("recording/README.md", "recording scripts")];
   const rows = [...(r0 ? [["Box", `${ONE_NODE_RENTALS.has(r0.host) ? `a one-node rental, 8 × ${esc(r0.gpu)}` : `${W.nodes.length > 1 ? "two nodes" : "one node"} of a two-node rental, 8 × ${esc(r0.gpu)}${W.nodes.length > 1 ? " each" : ""}`}, ${esc(r0.start_utc.slice(0, 10))}`]] : []),
     ...(ext ? [["Your boxes", "live rows stream from your box's collector; recorded rows are stretches you saved with Record, and loop beside the live ones"]] : []),
     ...(c ? c.how : [["Recordings", "made at different times on the two nodes of one rental, lined up here to start together"]]),
-    ["Code", code.concat(ext ? [ghA("collector.py")] : []).join(" · ")],
+    ["Code", code.concat(ext ? [ghA("box/collector.py")] : []).join(" · ")],
     ["Raw data", [...new Set(W.nodes.filter(n => n.rec && !n.rec.startsWith("x:") && IDX.recs[n.rec]).map(n => IDX.recs[n.rec].run))]
       .map(run => `<a href="${HF}/tree/main/runs/${run}" target="_blank" rel="noopener"><code>${esc(run)}</code> ↗</a>`)
       .concat(`<a href="${HF}" target="_blank" rel="noopener">all recordings ↗</a>`).join(" · ")]];
@@ -897,7 +897,7 @@ function steps() {
   return `<div class="steps">
     <div class="step"><span class="n">1</span><div><b>Rent an 8× H200 or 8× B200 box</b><p>The only GPUs tested so far. Allow about an hour the first time; most of it is downloads.</p></div></div>
     <div class="step"><span class="n">2</span><div><b>Run this on the box</b><pre>curl -fsS ${location.origin}/setup.py -o /tmp/setup.py &amp;&amp; python3 /tmp/setup.py --node ${location.origin}</pre>
-      <p><a href="/byog">Bring your own GPUs</a> · code: ${ghA("setup.py")} · ${ghA("collector.py")}</p></div></div>
+      <p><a href="/byog">Bring your own GPUs</a> · code: ${ghA("box/setup.py")} · ${ghA("box/collector.py")}</p></div></div>
     <div class="step"><span class="n">3</span><div>${s3}</div></div></div>`;
 }
 

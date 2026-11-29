@@ -14,8 +14,8 @@ from pathlib import Path
 import httpx
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import twc_common as tc  # noqa: E402
+sys.path.insert(0, str(HERE.parents[1] / "node"))
+import signing as tc  # noqa: E402  (node/signing.py)
 
 tc.load_env_file(str(HERE / ".env"))
 

@@ -39,7 +39,7 @@ Split mode (prototyping only): `--split 2+2+4` makes ONE box report as several n
 single 8-GPU box can stand in for a small multi-node cluster. Still one process and one sampler;
 each part gets its own sender and shows up as its own host (<host>-a, <host>-b, ...), with its GPUs
 renumbered from 0. The hello stays honest (real hostname + each GPU's physical index). What this
-fakes vs real multi-node: SPLIT_CAVEATS.md. `install --split ask` prompts for the split.
+fakes vs real multi-node: docs/SPLIT_CAVEATS.md. `install --split ask` prompts for the split.
 
 v0 deliberately leaves out signatures, nonces, prover identity and job
 declarations. This is the plain "telemetry pipe" with nothing else on top.

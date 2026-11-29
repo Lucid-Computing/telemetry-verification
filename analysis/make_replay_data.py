@@ -1,7 +1,7 @@
 """Turn the 2026-11-11 recordings into what the Replay demo page plays.
 
-    .venv/bin/python make_replay_data.py            # writes node/static/replay-data/
-    .venv/bin/python make_replay_data.py --table    # only print what the rules say about each recording
+    .venv/bin/python analysis/make_replay_data.py            # writes node/static/replay-data/
+    .venv/bin/python analysis/make_replay_data.py --table    # only print what the rules say about each recording
 
 Input: run directories written by the serving-traces logger (parquet: power at 20 Hz, GPU counters at 10 Hz;
 events.jsonl), in ../telemetry-logs/serving-traces-vllm/runs/.
@@ -23,11 +23,12 @@ import numpy as np
 import pyarrow.dataset as ds
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE / "node"))
+ROOT = HERE.parent   # the repo
+sys.path.insert(0, str(ROOT / "node"))
 import rules  # noqa: E402
 
-RUNS = HERE.parent / "telemetry-logs" / "serving-traces-vllm" / "runs"
-OUT = HERE / "node" / "static" / "replay-data"
+RUNS = ROOT.parent / "telemetry-logs" / "serving-traces-vllm" / "runs"   # local raw runs; the public copy is the Hugging Face dataset
+OUT = ROOT / "node" / "static" / "replay-data"
 SCALE = {"power": 1, "tensor": 10, "hbm_bw": 10, "nvlink": 1000, "pcie_tx": 1000, "net_tx": 1000}
 
 # id -> run directory. Node names are the rental's own: both nodes of one rental, 8 x H200 each.

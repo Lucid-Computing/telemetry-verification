@@ -201,7 +201,7 @@
   // the compiler there. A shell that isn't a normal login (a Slurm job, say) may not have it.
   const PATHLINE = "export PATH=$HOME/.twc-setup/vllm-venv/bin:/usr/local/cuda/bin:$PATH";
   const PY = "~/.twc-setup/vllm-venv/bin/python";
-  const WL = "~/.twc-setup/twc_workloads.py";   // MOCK: the node doesn't hand this out yet
+  const WL = "~/.twc-setup/twc_workloads.py";   // hidden section 4 only: the stand-in workload was removed from the repo (2026-11-29); give it a real workload before un-hiding
   const indent = (t, n) => t.split("\n").map(l => " ".repeat(n) + l).join("\n");
   const setup = () => [PATHLINE, ENV[box().family]].filter(Boolean).join("\n");
   const serve = (layout, port, gpus) => `${gpus ? `CUDA_VISIBLE_DEVICES=${gpus} ` : ""}nohup vllm serve ${box().model} \\

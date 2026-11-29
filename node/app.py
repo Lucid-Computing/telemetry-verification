@@ -30,9 +30,8 @@ from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))  # twc_common lives one level up (and in /app in Docker)
 sys.path.insert(0, str(HERE))
-import twc_common as tc  # noqa: E402
+import signing as tc  # noqa: E402  (node/signing.py: keys, signatures, the env file)
 import rules  # noqa: E402
 
 tc.load_env_file(str(HERE.parent / ".env"))
@@ -384,14 +383,14 @@ def setup_redirect():
 
 @app.get("/node")
 def node_view():
-    # Parked 2026-11-11 (see TODOS.md): the old signed-prover page is at ../parked-pages/node.html, outside the
+    # Parked 2026-11-11: the old signed-prover page is at ../parked-pages/node.html, outside the
     # image, so it is not reachable online. To bring it back: move it to static/node.html and return page("node.html").
     return RedirectResponse("/replay", status_code=303)
 
 
 @app.get("/ivo")
 def ivo_view():
-    # Parked (see TODOS.md): the page is at ../parked-pages/ivo.html, outside the image, so it is not reachable online.
+    # Parked: the page is at ../parked-pages/ivo.html, outside the image, so it is not reachable online.
     # It still showed the old signed-prover path, not live data. To bring it back: move it to static/ivo.html,
     # return page("ivo.html") here and restore the tab in static/nav.js.
     return RedirectResponse("/replay", status_code=303)
@@ -1063,17 +1062,17 @@ def api_live():
 @app.get("/collector.py")
 def collector_script():
     # the node hands out the collector, so every box gets the same version with one curl
-    return FileResponse(HERE.parent / "collector.py", media_type="text/x-python", headers=NO_CACHE)
+    return FileResponse(HERE.parent / "box" / "collector.py", media_type="text/x-python", headers=NO_CACHE)
 
 
 @app.get("/setup.py")
 def setup_script():
-    return FileResponse(HERE.parent / "setup.py", media_type="text/x-python", headers=NO_CACHE)
+    return FileResponse(HERE.parent / "box" / "setup.py", media_type="text/x-python", headers=NO_CACHE)
 
 
 @app.get("/slurm_reporter.py")
 def reporter_script():
-    return FileResponse(HERE.parent / "slurm_reporter.py", media_type="text/x-python", headers=NO_CACHE)
+    return FileResponse(HERE.parent / "box" / "slurm_reporter.py", media_type="text/x-python", headers=NO_CACHE)
 
 
 @app.get("/live")

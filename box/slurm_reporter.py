@@ -209,7 +209,7 @@ def crontab_lines():
 
 
 # ---------------------------------------------------------------- one-box Slurm (prototyping)
-# Same as slurm/setup_one_box.sh in the repo. Container-friendly: no systemd, no cgroups
+# Same as box/setup_one_box.sh in the repo. Container-friendly: no systemd, no cgroups
 # (proctrack/linuxproc, task/none), no accounting DB (so no sacct; scontrol keeps finished jobs 1 h).
 # NOTE: without cgroups the GPU allocation is advisory: a job sees every GPU in nvidia-smi.
 SLURM_SETUP = r"""

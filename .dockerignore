@@ -1,8 +1,5 @@
 *
 !requirements-node.txt
-!twc_common.py
-!collector.py
-!slurm_reporter.py
-!setup.py
+!box/
 !node/
 node/__pycache__

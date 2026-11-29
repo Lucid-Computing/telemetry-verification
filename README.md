@@ -18,6 +18,37 @@ Slurm head ── slurm_reporter.py ─► jobs ──┘     (checks 3 rules)
 
 In the intended design, the node sits on-site in a tamper-evident enclosure. It receives telemetry signed on the GPU and reports only signed verdicts to an outside verifier. This prototype implements the data path and the rules, but not the signing (see Limits).
 
+## Repository layout
+
+```
+node/            the verification node (FastAPI): ingest, rule loop, APIs, the site
+  app.py           server entry point (uvicorn node.app:app)
+  rules/           one file per rule, rules.md (the spec), test_spec.py (a reimplementation checked against it)
+  signing.py       Ed25519 keys and signatures for verdicts and the signed data path
+  pages/, static/  Overview, Replay demo and BYOG pages; replay-data/ is what the Replay demo plays
+box/             runs on the GPU boxes; the node serves these at /collector.py, /setup.py, /slurm_reporter.py
+  collector.py     streams NVML telemetry to the node
+  setup.py         sets up a rented box: collector, vLLM, TorchTitan
+  slurm_reporter.py, setup_one_box.sh   report the Slurm job table; a one-box Slurm for testing
+recording/       the scripts that recorded the public dataset (logger, servers, load, prefill/decode split)
+analysis/        make_replay_data.py (recordings → the Replay demo's data), evaluate.py + results/ (rule margins)
+docs/            SPLIT_CAVEATS.md; signed-path/, an earlier prototype of signed telemetry
+```
+
+`node/static/theme/` (the site themes) is gitignored; see Design versions.
+
+## Running it
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements-node.txt
+SITE_PASSWORD=pick-one .venv/bin/uvicorn node.app:app --port 8000   # the node and site at localhost:8000
+.venv/bin/python node/rules/test_spec.py                            # the rules against their spec
+```
+
+To stream from a real GPU box, follow **Bring Your Own GPUs** (`/byog`) on a running node. Its first step is a one-line install command with the node's URL filled in.
+
+Deploy: `fly deploy --ha=false --remote-only` (one machine; state is in memory). `fly.redirect.toml` is the old address, which only redirects here.
+
 ## The rules
 
 | Rule | A job or GPU breaks it when… |
@@ -41,10 +72,10 @@ The raw recordings are public on Hugging Face: [Atharva-N/telemetry-verification
 
 ```bash
 pip install -r requirements-eval.txt
-python evaluate.py
+python analysis/evaluate.py
 ```
 
-It prints, for each recording and rule input, the spread of the 60-second values and the share of 10-second checks on the side of the threshold the rule needs. The results from the dataset as published are in [`results/margins.txt`](results/margins.txt). In short:
+It prints, for each recording and rule input, the spread of the 60-second values and the share of 10-second checks on the side of the threshold the rule needs. The results from the dataset as published are in [`analysis/results/margins.txt`](analysis/results/margins.txt). In short:
 
 - **Training vs serving (rule 2):** training kept tensor cores 58–78% busy (median), serving at most 14.5%, against a 40% threshold. Every check outside training's pauses (start-up before the first step, checkpoint saves) is on the right side; during those pauses training drops below 40%.
 - **Cross-node traffic (rule 3):** the prefill node of a split sent 0.013–0.24 GB/s; every single-node job sent at most 0.0002, against 0.001.
@@ -56,7 +87,7 @@ Two caveats. The thresholds were chosen by looking at these same recordings, so 
 
 - **Telemetry is unsigned.** The design assumes the GPU signs telemetry on-die, which current firmware doesn't support. Until then, the operator could spoof the telemetry.
 - **The rules are not red-teamed.** The thresholds are placeholders fit to a handful of runs.
-- **Multi-node is partly simulated.** Most composed scenarios line up recordings made at different times. `collector.py --split` can divide one box into pretend nodes (see [SPLIT_CAVEATS.md](SPLIT_CAVEATS.md)).
+- **Multi-node is partly simulated.** Most composed scenarios line up recordings made at different times. `box/collector.py --split` can divide one box into pretend nodes (see [docs/SPLIT_CAVEATS.md](docs/SPLIT_CAVEATS.md)).
 - **Rule 3 needs two or more live boxes.** The collector (v0.5+) sends RDMA network counters, but the node only feeds them to rule 3 when at least two boxes stream.
 - **Node state lives in memory** on a single machine.
 
@@ -65,33 +96,6 @@ Two caveats. The thresholds were chosen by looking at these same recordings, so 
 The same pages are served in three looks, picked by the URL: `/` and `/v1/…` use the "Record" theme, `/v2/…` the Lucid-branded theme, and `/old/…` the design before them. `node/app.py` (`DesignPrefix`) strips the prefix for routing, `node/static/nav.js` keeps links inside it, and `node/static/theme/variant.js` loads the theme.
 
 **The theme files in `node/static/theme/` are gitignored, so they are not in this repository.** They are built on Lucid's design kit, which is private. They reach the live site because `fly deploy` builds from the local folder, and `.dockerignore` includes everything under `node/`. In a fresh clone the folder is missing, so every version shows the older design.
-
-## Repository layout
-
-| Path | What |
-|---|---|
-| `node/app.py` | The verification node (FastAPI): ingest, rule loop, APIs, pages |
-| `node/rules/` | One file per rule, plus the spec and its test |
-| `node/pages/`, `node/static/` | The Overview, Replay and BYOG (Bring Your Own GPUs) pages; replay data |
-| `node/static/theme/` | The site themes (gitignored, see Design versions) |
-| `collector.py` | Telemetry collector for GPU boxes (dependency: `nvidia-ml-py`) |
-| `slurm_reporter.py` | Sends the Slurm job table to the node |
-| `setup.py` | Sets up a rented GPU box: collector, vLLM, TorchTitan |
-| `make_replay_data.py` | Turns raw recordings into the Replay page's data and runs the rules over them |
-| `evaluate.py`, `results/` | Reproduces the rule margins from the public Hugging Face dataset |
-| `prover.py`, `ivo.py`, `twc_common.py` | An earlier prototype of the signed data path (Ed25519, nonces, hash chain) |
-
-## Running it
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements-node.txt
-SITE_PASSWORD=pick-one .venv/bin/uvicorn node.app:app --port 8000
-.venv/bin/python node/rules/test_spec.py
-```
-
-To stream from a real GPU box, follow **Bring Your Own GPUs** (`/byog`) on a running node. Its first step is a one-line install command with the node's URL filled in.
-
-Open work is in [TODOS.md](TODOS.md).
 
 ## License
 

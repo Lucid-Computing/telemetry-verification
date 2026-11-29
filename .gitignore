@@ -11,12 +11,10 @@ __pycache__/
 *.pyc
 .DS_Store
 
-# Local-only: raw recordings (GPU serials), superseded pages, mock-ups, scratch notes
-recordings/*.jsonl
+# Local-only: working notes and raw B200 recordings (GPU serials), superseded pages, mock-ups
+notes/
 parked-pages/
 mock-ups/
-\[C\]*.md
-torchtitan-pcie-h200.csv
 
 # Recordings of connected boxes made through the Replay page (TWC_DATA_DIR)
 .data/

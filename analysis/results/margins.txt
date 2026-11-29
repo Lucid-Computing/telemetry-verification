@@ -1,4 +1,4 @@
-# python evaluate.py  (dataset Atharva-N/telemetry-verification@9ddc3d227a9c3a843a0333329f0a41ea57e211f4, rules at the commit that added this file)
+# python analysis/evaluate.py  (dataset Atharva-N/telemetry-verification@9ddc3d227a9c3a843a0333329f0a41ea57e211f4, rules at the commit that added this file)
 
 recording                                  what                                   stretch  rule input needs             min   median      max  on side  steady checks
 p1b-base-b4-20261111T1151Z                 pretraining, batch 4                   steps    power      > 200 W           152      682      688     95%    100%     63
