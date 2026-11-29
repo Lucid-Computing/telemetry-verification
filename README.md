@@ -92,3 +92,7 @@ SITE_PASSWORD=pick-one .venv/bin/uvicorn node.app:app --port 8000
 To stream from a real GPU box, follow **Bring Your Own GPUs** (`/byog`) on a running node. Its first step is a one-line install command with the node's URL filled in.
 
 Open work is in [TODOS.md](TODOS.md).
+
+## License
+
+Code: [Apache-2.0](LICENSE). Data: the recordings on [Hugging Face](https://huggingface.co/datasets/Atharva-N/telemetry-verification) are CC BY 4.0.
