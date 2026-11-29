@@ -91,12 +91,6 @@
   .srm:hover { color: var(--ink); }
   .sadd { font: inherit; font-size: 13px; border: 0; background: none; color: var(--ink2); cursor: pointer; padding: 2px 0 0 11px; justify-self: start; }
   .sadd:hover { color: var(--ink); }
-  /* the spotlight: the first time each step opens, everything but its main panes dims for 5 s, then fades back.
-     A click on the lit panes lifts it at once and still does what it would; the dimmed parts ignore the pointer. */
-  #app .cols > div > *, #app .side, #app .sel > .pills.big { transition: opacity 1.2s ease, filter 1.2s ease; }
-  #app.spotlight .cols > div > *:not([data-spot]), #app.spotlight .side, #app.spotlight .sel[data-spot] > .pills.big { opacity: .28; filter: saturate(.4); pointer-events: none; }
-  #app.spotlight .cols > div > *:not([data-spot]), #app.spotlight .side { transition-duration: .6s; }
-  #app.spotlight [data-spot] { cursor: pointer; }
   /* step 2: truth vs declaration (2026-11-21) */
   .dtab { border-collapse: collapse; width: 100%; margin: 2px 0 6px; }
   .dtab th { text-align: left; font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 0 8px 6px; border-bottom: 1px solid var(--grid); }
@@ -325,6 +319,19 @@
   html:root:root .arch .a-report .a-dots, html:root:root .arch .a-decl .a-dots { stroke: var(--s1); }
   html:root:root .arch .a-decl { color: var(--s1); } html:root:root .arch .a-decl .a-line { stroke-dasharray: 4 3; }
   html:root:root .arch .a-decl text.lab { fill: var(--s1); }
+  /* the first-visit tour (his pick 2026-11-28, mock-ups/replay-tour-variants.html, variant B): everything but the target
+     fades; a caption card sits beside it. It never blocks the page: the reader can click the lit target or anything else. */
+  .tour-hole { position: fixed; z-index: 40; pointer-events: none; outline: 1.5px solid var(--ink); outline-offset: 4px;
+               box-shadow: 0 0 0 9999px color-mix(in srgb, var(--page) 78%, transparent); transition: all .3s ease; }
+  .tour-card { position: fixed; z-index: 41; width: min(340px, calc(100vw - 24px)); background: var(--surface); color: var(--ink);
+               border: 1px solid var(--ink); padding: 14px 16px 12px; transition: top .3s ease, left .3s ease; }
+  .tour-card .count { font: 11px ui-monospace, Menlo, monospace; color: var(--muted); letter-spacing: .04em; }
+  .tour-card h3 { font-size: 16.5px; line-height: 1.3; font-weight: 600; margin: 4px 0 5px; color: var(--ink); text-transform: none; letter-spacing: 0; }
+  .tour-card p { font-size: 13.5px; line-height: 1.55; margin: 0; color: var(--ink2); }
+  .tour-card .row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .tour-card .row .grow { flex: 1; }
+  .tour-card .skip { border: 0; background: none; padding: 4px 0; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .tour-card .skip:hover { color: var(--ink); }
 </style>
 <script src="/static/theme/variant.js"></script>   <!-- design versions by URL prefix; see the file -->
 </head>
@@ -360,6 +367,7 @@ const RULES = [["undeclared_load", "Undeclared workloads", "undeclared workload"
 const RTITLE = Object.fromEntries(RULES.map(r => [r[0], r[1]])), RSHORT = Object.fromEntries(RULES.map(r => [r[0], r[2]]));
 // The code on GitHub, linked from the page so readers can check things for themselves (his ask, 2026-11-16)
 const GH = "https://github.com/atharvanihalani/telemetry-verification/blob/main/";
+const HF = "https://huggingface.co/datasets/Atharva-N/telemetry-verification";   // the raw recordings, public (2026-11-28)
 const ghA = (path, text) => `<a href="${GH}${path}" target="_blank" rel="noopener">${text || path.split("#")[0].split("/").pop()} ↗</a>`;
 
 // Step 1: which recording plays is chosen with levers. A cell is one recorded combination: pick = the option chosen
@@ -585,7 +593,7 @@ const colOf = (W, i) => colsOf(W)[i] || NONE;
 const st = { mode: "raw" /* raw = step 1 | check = step 2 */, raw: 0, pick: { pre: [0, 0], inf: [0, 0, 1] },
              side: [{ k: "inf", pick: [0, 0, 1] }, { k: "pre", pick: [0, 0] }], ruleOpen: new Set(), noteOpen: false, sacctOpen: false, seg: null /* open menu in Side by side: "row:level" */, zoom: false, howOpen: false, sc: 1, now: 0, paused: false, speed: 12, hold: 0,
              strips: new Set(["power", "hbm_bw", "nvlink"]), menuOpen: false, addOpen: false,
-             addMenu: false, spot: false, spotT: 0, spotSeen: {}, liveT0: null /* box clock when live watching started */, toast: "",
+             addMenu: false, liveT0: null /* box clock when live watching started */, toast: "",
              pair: { serve: "i1c16", train: "p1b", da: "i", db: "p", lastServe: "i1c16", ext: [] /* {host, mode, rid, decl, shift} */ }, gridOpen: false };
 
 // ---------------------------------------------------------------- connected boxes (External box rows)
@@ -762,7 +770,10 @@ function pillsRaw(on) {
       (c ? warmText(Math.round(IDX.recs[c.nodes[0][1]].mark[c.at] - IDX.recs[c.nodes[0][1]].mark[c.at.replace("load_", "warm_")]))
           : `Each serving clip keeps its last ${WARM_S} s`)]] : []),
     ["Clip", W.nodes.map(clip).join("<br>")], ["Readings", "last minute: 10 a second, the counters as polled and power as the mean of 2 polls. Whole clip, the lanes and the rules: 1-second means"],
-    ["Code", code.concat(ext ? [ghA("collector.py")] : [], [ghA("recording/logger.py"), ghA("recording/extras.py"), ghA("make_replay_data.py", "make_replay_data.py (recording → this page)")]).join(" · ")]];
+    ["Code", code.concat(ext ? [ghA("collector.py")] : [], [ghA("recording/logger.py"), ghA("recording/extras.py"), ghA("make_replay_data.py", "make_replay_data.py (recording → this page)")]).join(" · ")],
+    ["Raw data", [...new Set(W.nodes.filter(n => n.rec && !n.rec.startsWith("x:") && IDX.recs[n.rec]).map(n => IDX.recs[n.rec].run))]
+      .map(run => `<a href="${HF}/tree/main/runs/${run}" target="_blank" rel="noopener"><code>${esc(run)}</code> ↗</a>`)
+      .concat(`<a href="${HF}" target="_blank" rel="noopener">all 10 recordings on Hugging Face ↗</a> (Parquet, CC BY 4.0)`).join(" · ")]];
   const menu = `<details class="menu" id="how"${st.howOpen ? " open" : ""}><summary>How it was recorded</summary><div class="how">
       ${rows.map(([k, v]) => `<span><b>${k}</b> ${v}</span>`).join("")}<span><a href="/byog">Run it yourself →</a></span></div></details>`;
   const has = (L, i, exact) => K.cells.some(q => q.pick[L] === i && (!exact || q.pick.every((v, j) => j === L || v === st.pick[kind][j])));
@@ -967,28 +978,20 @@ function paintArch(W, now) {
 // Right column: the diagram, by itself.
 function render() {
   if (!IDX || (st.mode === "check" && !PAIRS)) { $("#app").innerHTML = `<p class="lede">Loading the recordings…</p>`; return; }
-  // The spotlight (his picks, 2026-11-21 and -22): the first time each step opens in a visit, everything but its main
-  // panes dims (step 1: the workload tabs, the play bar and the telemetry; step 2: the declared workloads and the rules),
-  // then fades back after 5 s. Step 2 also scrolls to its panes.
-  if (st.spot && st.spot !== st.mode) spotOff();
-  if (!st.spot && !st.spotSeen[st.mode]) { st.spotSeen[st.mode] = true; st.spot = st.mode; clearTimeout(st.spotT); st.spotT = setTimeout(spotOff, 5000); }
-  if (st.spot === "check" && !st.spotScrolled) { st.spotScrolled = true; setTimeout(() => { const p = $("[data-spot]"); if (!p) return; p.scrollIntoView({ behavior: "smooth", block: "center" });
-    setTimeout(() => { const r = p.getBoundingClientRect(); if (r.top > innerHeight * 0.8) p.scrollIntoView({ block: "center" }); }, 900); }, 80); }   // smooth scrolling stalls in some embedded views
-  const raw = st.mode === "raw", W = cur().W, sp1 = raw ? " data-spot" : "";
+  const raw = st.mode === "raw", W = cur().W;
   const note = "";   // the "step 2" tag on panes that belong to step 2 went 2026-11-27 (his call); they still dim in step 1
   const cls = s => raw ? s.replace('class="pane"', 'class="pane later"') : s;
   $("#app").innerHTML = `<div class="cols"><div>
-      <div class="head"><h1>Replay demo</h1><span class="grow"></span><button class="btn" data-act="add">＋ Add your GPUs</button></div>
-      <div class="sel"${sp1}><div class="pills big"><button data-mode="raw" class="${raw ? "on" : ""}">See the telemetry</button><button data-mode="check" class="${raw ? "" : "on"}">Check it against declarations</button></div>
+      <div class="head"><h1>Replay demo</h1><span class="grow"></span><button class="btn quiet" data-tour>Take the tour</button><button class="btn" data-act="add">＋ Add your GPUs</button></div>
+      <div class="sel"><div class="pills big"><button data-mode="raw" class="${raw ? "on" : ""}">See the telemetry</button><button data-mode="check" class="${raw ? "" : "on"}">Check it against declarations</button></div>
         ${raw ? pillsRaw(true) : declTable()}</div>
-      ${transport(sp1)}
+      ${transport()}
       ${st.addOpen ? pane("Add your own GPUs", steps(), `<button class="btn quiet" data-act="add">✕</button>`) : ""}
-      ${telePane(sp1)}
-      ${cls(pane("Declared workloads", `<div class="tl${raw ? " nolink" : ""}" id="tl"></div>` + (raw ? "" : `<details class="sacct" id="sacct"${st.sacctOpen ? " open" : ""}><summary>Slurm table as reported <span class="sub" id="sacctsub"></span></summary><pre id="sacctpre"></pre></details>`), note, raw ? "" : " data-spot"))}
-      ${cls(pane("Rules", `<div id="rules"></div>`, note, raw ? "" : " data-spot"))}
-      <details class="rnote"${raw ? "" : " data-spot"}${st.noteOpen ? " open" : ""}><summary>Note on rules</summary><p>These simple thresholds told apart every workload I recorded, with wide margins. None of the workloads were trying to hide, so robustness is untested; but a wide margin is a good sign for a classifier that is robust enough in practice.</p></details>
+      ${telePane()}
+      ${cls(pane("Declared workloads", `<div class="tl${raw ? " nolink" : ""}" id="tl"></div>` + (raw ? "" : `<details class="sacct" id="sacct"${st.sacctOpen ? " open" : ""}><summary>Slurm table as reported <span class="sub" id="sacctsub"></span></summary><pre id="sacctpre"></pre></details>`), note))}
+      ${cls(pane("Rules", `<div id="rules"></div>`, note))}
+      <details class="rnote"${st.noteOpen ? " open" : ""}><summary>Note on rules</summary><p>These simple thresholds told apart every workload I recorded, with wide margins. None of the workloads were trying to hide, so robustness is untested; but a wide margin is a good sign for a classifier that is robust enough in practice.</p></details>
     </div><aside class="side">${pane("What flows where", archSVG(W))}</aside></div>`;
-  $("#app").classList.toggle("spotlight", st.spot === st.mode);
   bind(); paint();
 }
 function bind() {
@@ -1355,13 +1358,71 @@ addEventListener("resize", paint);
 // While it's up, a click elsewhere on the page does nothing (the dimmed parts also ignore the pointer). Pressing on the lit
 // panes lifts it and the click goes through as usual (2026-11-22: lifting on the click itself swallowed that first
 // click, and a pane redrawn between press and release could lose the click entirely, so it took several tries).
-function spotOff() { clearTimeout(st.spotT); st.spot = false; $("#app").classList.remove("spotlight"); }
-$("#app").addEventListener("pointerdown", e => { if (st.spot && e.target.closest("[data-spot]")) spotOff(); }, true);
-$("#app").addEventListener("click", e => { if (st.spot && !e.target.closest("[data-spot]")) { e.stopPropagation(); e.preventDefault(); } }, true);
 render();
 fetch(DATA + "index.json").then(r => r.json()).then(d => { IDX = d; regRecs(); render(); });
 fetch(DATA + "pairs.json").then(r => r.json()).then(d => { PAIRS = d; render(); });
 pollBoxes(); setInterval(pollBoxes, 2000); setInterval(pollLive, 1000);
+// ---------- the first-visit tour (2026-11-28) ----------
+// Starts by itself the first time someone opens the page (remembered in localStorage), and from "Take the tour" at any time.
+// Each step names its target by a function, because render() rebuilds the page; positions are re-read while it runs.
+const TOUR = (() => {
+  const KEY = "tv-tour-done", qa = s => [...document.querySelectorAll(s)];
+  const paneOf = h => qa("section.pane h2").find(x => x.textContent.trim().startsWith(h))?.closest("section");
+  const btnOf = (txt, root = document) => [...root.querySelectorAll("button, a")].find(b => b.textContent.trim() === txt);
+  const press = el => { if (el && !el.classList.contains("on")) el.click(); };
+  const STEPS = [
+    { t: "Pick a workload", b: "Choose what the GPUs were running: a pretraining job, an inference server, or both side by side. The options below each are real recordings with different settings.",
+      go: () => { press(btnOf("See the telemetry")); }, at: () => [$(".sel")] },
+    { t: "Watch its telemetry", b: "Power, memory bandwidth and network traffic from all eight GPUs on the node, replayed faster than real time. Pretraining dips in lockstep at every step and checkpoint; serving holds steadier.",
+      go: () => press(btnOf("Last minute")), at: () => [paneOf("Telemetry")] },
+    { t: "Zoom out to the whole clip", b: "“Whole clip” (top right of the pane) shows the entire recording at once, from idle through the load and back, so you can see each phase.",
+      go: () => press(btnOf("Whole clip")), at: () => [paneOf("Telemetry")] },
+    { t: "Check it against declarations", b: "A verifier doesn’t guess what a job is. It compares the telemetry with what the operator’s scheduler declared each job to be.",
+      go: () => press(btnOf("Check it against declarations")), at: () => [$(".sel")] },
+    { t: "Choose a scenario", b: "Each preset pairs real telemetry with a declaration. Some are honest and some aren’t: try “Training declared as inference”.",
+      go: () => {}, at: () => [$(".presets")] },
+    { t: "Read the rules", b: "Three rules check every GPU over a rolling minute. A rule breaks when what the GPUs do contradicts what was declared: a lie shows up within seconds.",
+      go: () => {}, at: () => [paneOf("Rules")] },
+  ];
+  let cur = -1, hole = null, card = null, tick = null;
+  const box = els => { els = els.filter(Boolean); if (!els.length) return null; const r = els.map(e => e.getBoundingClientRect()), pad = 6;
+    const x = Math.min(...r.map(q => q.left)) - pad, y = Math.min(...r.map(q => q.top)) - pad;
+    return { x, y, w: Math.max(...r.map(q => q.right)) + pad - x, h: Math.max(...r.map(q => q.bottom)) + pad - y }; };
+  function place() {
+    if (cur < 0) return; const r = box(STEPS[cur].at()); if (!r) return;
+    Object.assign(hole.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+    const cw = card.offsetWidth, ch = card.offsetHeight, m = 14; let cx = r.x + r.w + m + 4, cy = r.y;
+    if (cx + cw > innerWidth - 12) { cx = Math.min(Math.max(12, r.x), innerWidth - cw - 12); cy = r.y + r.h + m; }
+    if (cy + ch > innerHeight - 12) cy = r.y - ch - m;
+    if (cy < 12) cy = Math.min(innerHeight - ch - 12, Math.max(12, r.y + 12));
+    Object.assign(card.style, { left: cx + "px", top: cy + "px" });
+  }
+  function show(i) {
+    cur = i; const S = STEPS[i]; S.go();
+    if (!hole) { hole = document.createElement("div"); hole.className = "tour-hole"; card = document.createElement("div"); card.className = "tour-card";
+      card.setAttribute("role", "dialog"); card.setAttribute("aria-label", "Tour of the Replay demo"); document.body.append(hole, card); }
+    card.innerHTML = `<div class="count">${i + 1} / ${STEPS.length}</div><h3>${S.t}</h3><p>${S.b}</p>
+      <div class="row"><button class="skip" data-t="skip">${i ? "End tour" : "Skip tour"}</button><span class="grow"></span>
+        ${i ? `<button class="btn" data-t="back">Back</button>` : ""}<button class="btn primary" data-t="next">${i === STEPS.length - 1 ? "Done" : "Next"}</button></div>`;
+    card.querySelector("[data-t=skip]").onclick = end; card.querySelector("[data-t=next]").onclick = () => i === STEPS.length - 1 ? end() : show(i + 1);
+    card.querySelector("[data-t=back]")?.addEventListener("click", () => show(i - 1));
+    setTimeout(() => {   // after the page re-renders from the step's action: bring the target into view, then follow it
+      const r = box(S.at()); if (r && (r.y < 60 || r.y + Math.min(r.h, innerHeight * .6) > innerHeight - 40))
+        scrollBy({ top: r.y - Math.max(70, (innerHeight - Math.min(r.h, innerHeight * .7)) / 2.4), behavior: "smooth" });
+      place(); card.querySelector("[data-t=next]").focus({ preventScroll: true }); }, 140);
+    clearInterval(tick); tick = setInterval(place, 250);
+  }
+  function end() { cur = -1; clearInterval(tick); hole?.remove(); card?.remove(); hole = card = null; try { localStorage.setItem(KEY, "1"); } catch (e) { } }
+  addEventListener("scroll", () => requestAnimationFrame(place), { passive: true });
+  addEventListener("resize", () => requestAnimationFrame(place));
+  addEventListener("keydown", e => { if (cur < 0) return; if (e.key === "Escape") end();
+    else if (e.key === "ArrowRight") cur < STEPS.length - 1 ? show(cur + 1) : end(); else if (e.key === "ArrowLeft" && cur > 0) show(cur - 1); });
+  document.addEventListener("click", e => { if (e.target.closest("[data-tour]")) { scrollTo({ top: 0 }); show(0); } });
+  // first visit: wait for the recordings to load and the page to draw, then start
+  let seen = false; try { seen = !!localStorage.getItem(KEY); } catch (e) { seen = true; }
+  const auto = setInterval(() => { if (seen || location.hash) return clearInterval(auto); if ($(".wl .tabs") && paneOf("Telemetry")) { clearInterval(auto); show(0); } }, 300);
+  return { show, end };
+})();
 </script>
 </body>
 </html>
