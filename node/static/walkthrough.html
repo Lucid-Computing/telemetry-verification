@@ -131,7 +131,6 @@
     <div class="label">On</div><div class="pills" id="x-gpus"></div>
     <div class="label" id="x-steps-label">Burst length</div><div class="pills" id="x-steps"></div>
     <div class="cmd card"><textarea id="x-cmd" rows="5" spellcheck="false" aria-label="Your evasion command"></textarea><button data-copy="x-cmd">Copy</button></div>
-    <div><span class="mock">not wired up yet</span></div>
     <div class="label" style="margin-top:8px">Known weak spots</div>
     <ul class="tight">
       <li>GPUs under 200 W are never judged</li>
@@ -357,7 +356,7 @@ nohup ${PY} ~/.twc-setup/pd_proxy.py --host 127.0.0.1 --port 8192 \\
     el.innerHTML = options.map(o => `<button type="button" data-v="${o.id}" class="${get() === o.id ? "on" : ""}" ${o.disabled ? `disabled title="${o.disabled}"` : ""}>${o.label}</button>`).join("");
     el.querySelectorAll("button:not(:disabled)").forEach(b => b.onclick = () => { set(b.dataset.v); render(); });
   }
-  const mockTag = (el, msg) => { el.innerHTML = msg ? `<span class="mock">${msg === true ? "not wired up yet" : msg}</span>` : ""; };
+  const mockTag = el => { el.innerHTML = ""; };   // yellow test-status notes removed (his ask, 2026-11-28); the "mock" texts stay in the data as a record
   const setList = (id, items) => { $(id).innerHTML = items.map(t => `<li>${esc(t)}</li>`).join(""); };
 
   function render() {
