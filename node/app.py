@@ -130,7 +130,7 @@ class Auth:
             await send({"type": "websocket.close", "code": 1008})
 
 
-LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>TWC demo</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
+LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>Telemetry Verification</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:#fafaf9;--fg:#1c1917;--mute:#78716c;--line:#d6d3d1;--err:#b91c1c}

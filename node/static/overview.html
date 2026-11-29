@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Overview · TWC verification node</title>
+<title>Overview · Telemetry Verification</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/static/base.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -122,7 +122,7 @@
 
   <h2>Prototype Details</h2>
   <p>This demo implements the above architecture. The Verification Node is running in this <a href="https://fly.io">Fly.io</a> container, that accepts streamed telemetry input from collector.py. For this demonstration, I’m replaying locally stored telemetry data that was generated from pre-training and inference workload variants. I also implement a classifier that consumes telemetry from a rolling 60-second window to check compliance with three rules.</p>
-  <p>collector.py samples telemetry at 1–10 Hz, and sends this batched to the Verification Node. This telemetry is polled from NVML, and includes per-GPU power draw, memory bandwidth, and networking data, <a href="https://github.com/atharvanihalani/twc-verification-node/blob/main/collector.py" target="_blank" rel="noopener">amongst other fields</a>.</p>
+  <p>collector.py samples telemetry at 1–10 Hz, and sends this batched to the Verification Node. This telemetry is polled from NVML, and includes per-GPU power draw, memory bandwidth, and networking data, <a href="https://github.com/atharvanihalani/telemetry-verification/blob/main/collector.py" target="_blank" rel="noopener">amongst other fields</a>.</p>
   <figure><img src="/static/overview/fig-demo.png" alt="GPUs send reported telemetry to the verification node; the central scheduler sends declared Slurm workloads to the same node."></figure>
   <p>There are two types of data the Verification Node receives: telemetry and declared workloads. Telemetry is reported at the node level, i.e., the Verification Node can receive telemetry from multiple nodes simultaneously, as it would in a real deployment. This is overlaid on a <a href="/replay">graph</a>.</p>
   <p>The declared workload is reported by the scheduler running at the cluster level. A second script runs on the head node to report the <a href="/replay#check">Slurm logs</a>. The Verification Node then uses the telemetry to confirm whether what’s running matches what was declared.</p>

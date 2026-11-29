@@ -1,4 +1,4 @@
-# TWC verification node
+# Telemetry Verification
 
 A proof of concept for **telemetry-based compute verification**. It checks GPU telemetry alone (power, tensor-core utilisation, network traffic) to see whether what a cluster runs matches what its operator declared.
 

@@ -28,7 +28,7 @@
   // (app.py strips it; static/theme/variant.js picks the look). Links between pages keep the prefix.
   const PREFIX = (location.pathname.match(/^\/(v1|v2|old)(?=\/|$)/) || [""])[0];
   const here = location.pathname.slice(PREFIX.length) || "/";
-  nav.innerHTML = `<span class="brand">TWC verification node</span>` + SECTIONS.map(s =>
+  nav.innerHTML = `<span class="brand">Telemetry Verification</span>` + SECTIONS.map(s =>
     `<a href="${PREFIX + s.href}" class="${s.match(here) ? "on" : ""}">${s.label}</a>`).join("");
   document.body.prepend(nav);
   if (PREFIX) {

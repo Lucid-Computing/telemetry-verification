@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Replay demo · TWC</title>
+<title>Replay demo · Telemetry Verification</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/static/base.css">
 <style>
@@ -359,7 +359,7 @@ const RULES = [["undeclared_load", "Undeclared workloads", "undeclared workload"
                ["boundary_traffic", "Cross-partition traffic", "cross-partition traffic", "Separate jobs don't send bulk data to each other", "rule-3-cross-partition-traffic"]];
 const RTITLE = Object.fromEntries(RULES.map(r => [r[0], r[1]])), RSHORT = Object.fromEntries(RULES.map(r => [r[0], r[2]]));
 // The code on GitHub, linked from the page so readers can check things for themselves (his ask, 2026-11-16)
-const GH = "https://github.com/atharvanihalani/twc-verification-node/blob/main/";
+const GH = "https://github.com/atharvanihalani/telemetry-verification/blob/main/";
 const ghA = (path, text) => `<a href="${GH}${path}" target="_blank" rel="noopener">${text || path.split("#")[0].split("/").pop()} ↗</a>`;
 
 // Step 1: which recording plays is chosen with levers. A cell is one recorded combination: pick = the option chosen

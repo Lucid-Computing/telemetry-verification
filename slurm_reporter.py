@@ -384,7 +384,7 @@ def status():
 
 def main():
     cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
-    ap = argparse.ArgumentParser(description="Slurm -> TWC verification node reporter (see the top of this file)")
+    ap = argparse.ArgumentParser(description="Slurm -> Telemetry Verification node reporter (see the top of this file)")
     ap.add_argument("cmd", nargs="?", default="run", choices=["run", "once", "install", "uninstall", "status"])
     ap.add_argument("--node", default=os.environ.get("TWC_NODE") or cfg.get("node") or "http://localhost:8000")
     ap.add_argument("--via", default="auto", choices=["auto", "systemd", "supervisor", "loop"])

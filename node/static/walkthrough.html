@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Walkthrough · TWC verification node</title>
+<title>Walkthrough · Telemetry Verification</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/static/base.css">
 <style>
@@ -148,7 +148,7 @@
   // A wrong password gets a redirect with an empty body, which curl saves without complaint; hence the -s check.
   let SITE_PW = false;
   const fetchAndRun = (file, args) => !SITE_PW ? `curl -fsS ${node}/${file} -o /tmp/${file} && python3 /tmp/${file} ${args}` : `{
-  read -rsp "TWC password: " P; echo
+  read -rsp "Site password: " P; echo
 
   curl -fsSu ":$P" ${node}/${file} -o /tmp/${file} &&
   if [ -s /tmp/${file} ]; then

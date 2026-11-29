@@ -366,7 +366,7 @@ def setup_collector(a):
     except StepFailed:
         if password:
             raise
-        password = getpass.getpass("TWC password: ")
+        password = getpass.getpass("Site password: ")
         body = fetch_collector(a.node, password)
     # Give the collector a Python that already has the NVIDIA library, so it needn't install anything itself.
     py = make_venv(COLLECTOR_VENV, own_python=False)  # the system Python is fine here: nothing gets compiled
@@ -739,7 +739,7 @@ def took(seconds):
 
 def main():
     global UV
-    ap = argparse.ArgumentParser(description="Set up a GPU box for the TWC demo (see the top of this file)")
+    ap = argparse.ArgumentParser(description="Set up a GPU box for the Telemetry Verification demo (see the top of this file)")
     ap.add_argument("--node", default=os.environ.get("TWC_NODE", "https://telemetry-verification.fly.dev"),
                     help="verification node URL")
     ap.add_argument("--host", help="name this machine shows up as (default: its hostname)")
