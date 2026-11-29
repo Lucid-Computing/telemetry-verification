@@ -35,14 +35,29 @@ Recordings from 8×H200 nodes on two rentals: two nodes on 2026-11-11 and one no
 - **Inference:** vLLM serving DeepSeek V4.1 Flash, driven by AgentX agentic traces. It covers tensor-parallel, expert-parallel and a prefill/decode split across the two nodes.
 - **Pretraining:** TorchTitan on Llama 3 8B, with different batch sizes and activation-checkpointing settings.
 
-The thresholds separated every recorded workload, with wide margins. None of these workloads were trying to evade the rules.
+### Reproduce the margins
+
+The raw recordings are public on Hugging Face: [Atharva-N/telemetry-verification](https://huggingface.co/datasets/Atharva-N/telemetry-verification) (CC BY 4.0). One command downloads the files the rules need (~230 MB) and runs the same rule code as the demo over every recording:
+
+```bash
+pip install -r requirements-eval.txt
+python evaluate.py
+```
+
+It prints, for each recording and rule input, the spread of the 60-second values and the share of 10-second checks on the side of the threshold the rule needs. The results from the dataset as published are in [`results/margins.txt`](results/margins.txt). In short:
+
+- **Training vs serving (rule 2):** training kept tensor cores 58–78% busy (median), serving at most 14.5%, against a 40% threshold. Every check outside training's pauses (start-up before the first step, checkpoint saves) is on the right side; during those pauses training drops below 40%.
+- **Cross-node traffic (rule 3):** the prefill node of a split sent 0.013–0.24 GB/s; every single-node job sent at most 0.0002, against 0.001.
+- **Busy floor (rule 1):** every workload sat above 200 W, except serving at 4 concurrent sessions, which dipped under it in 5–17% of checks.
+
+Two caveats. The thresholds were chosen by looking at these same recordings, so there is no held-out test. And none of these workloads were trying to evade the rules.
 
 ## Limits
 
 - **Telemetry is unsigned.** The design assumes the GPU signs telemetry on-die, which current firmware doesn't support. Until then, the operator could spoof the telemetry.
 - **The rules are not red-teamed.** The thresholds are placeholders fit to a handful of runs.
 - **Multi-node is partly simulated.** Most composed scenarios line up recordings made at different times. `collector.py --split` can divide one box into pretend nodes (see [SPLIT_CAVEATS.md](SPLIT_CAVEATS.md)).
-- **The live collector doesn't send network counters yet,** so rule 3 only judges recordings.
+- **Rule 3 needs two or more live boxes.** The collector (v0.5+) sends RDMA network counters, but the node only feeds them to rule 3 when at least two boxes stream.
 - **Node state lives in memory** on a single machine.
 
 ## Design versions
@@ -63,6 +78,7 @@ The same pages are served in three looks, picked by the URL: `/` and `/v1/…` u
 | `slurm_reporter.py` | Sends the Slurm job table to the node |
 | `setup.py` | Sets up a rented GPU box: collector, vLLM, TorchTitan |
 | `make_replay_data.py` | Turns raw recordings into the Replay page's data and runs the rules over them |
+| `evaluate.py`, `results/` | Reproduces the rule margins from the public Hugging Face dataset |
 | `prover.py`, `ivo.py`, `twc_common.py` | An earlier prototype of the signed data path (Ed25519, nonces, hash chain) |
 
 ## Running it

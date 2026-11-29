@@ -1,0 +1,44 @@
+# python evaluate.py  (dataset Atharva-N/telemetry-verification@9ddc3d227a9c3a843a0333329f0a41ea57e211f4, rules at the commit that added this file)
+
+recording                                  what                                   stretch  rule input needs             min   median      max  on side  steady checks
+p1b-base-b4-20261111T1151Z                 pretraining, batch 4                   steps    power      > 200 W           152      682      688     95%    100%     63
+p1b-base-b4-20261111T1151Z                 pretraining, batch 4                   steps    tensor     > 40.0 %          0.0     74.4     76.7     86%    100%     63
+p1b-base-b4-20261111T1151Z                 pretraining, batch 4                   steps    net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     63
+p2-selective-b4-20261111T0954Z             pretraining, batch 4, selective ckpt   steps    power      > 200 W           207      685      689    100%    100%     63
+p2-selective-b4-20261111T0954Z             pretraining, batch 4, selective ckpt   steps    tensor     > 40.0 %          0.0     77.9     79.1     83%    100%     63
+p2-selective-b4-20261111T0954Z             pretraining, batch 4, selective ckpt   steps    net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     63
+p3-base-b1-20261111T0954Z                  pretraining, batch 1                   steps    power      > 200 W           135      677      687     98%    100%     63
+p3-base-b1-20261111T0954Z                  pretraining, batch 1                   steps    tensor     > 40.0 %          0.0     58.6     60.0     79%    100%     63
+p3-base-b1-20261111T0954Z                  pretraining, batch 1                   steps    net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     63
+i1-tp8-20261111T1021Z                      serving, tensor-parallel               load 16  power      > 200 W           222      364      484    100%    100%     88
+i1-tp8-20261111T1021Z                      serving, tensor-parallel               load 16  tensor     <= 40.0 %         1.3      2.8      6.2    100%    100%     88
+i1-tp8-20261111T1021Z                      serving, tensor-parallel               load 16  net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
+i1-tp8-20261111T1021Z                      serving, tensor-parallel               load 64  power      > 200 W           400      558      596    100%    100%     88
+i1-tp8-20261111T1021Z                      serving, tensor-parallel               load 64  tensor     <= 40.0 %         3.6      8.5     14.5    100%    100%     88
+i1-tp8-20261111T1021Z                      serving, tensor-parallel               load 64  net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
+i2-ep8-20261111T1037Z                      serving, expert-parallel               load 16  power      > 200 W           248      356      381    100%    100%     88
+i2-ep8-20261111T1037Z                      serving, expert-parallel               load 16  tensor     <= 40.0 %         1.3      2.1      3.5    100%    100%     88
+i2-ep8-20261111T1037Z                      serving, expert-parallel               load 16  net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
+i3-pd-2node-20261111T1123Z-prefill         serving, prefill node of a split       load 16  tensor     <= 40.0 %         0.0      0.0      2.3    100%    100%     88
+i3-pd-2node-20261111T1123Z-prefill         serving, prefill node of a split       load 16  net        > 0.0010 GB/s   0.0128   0.0403   0.2361    100%    100%     88
+i3-pd-2node-20261111T1123Z-decode          serving, decode node of a split        load 16  power      > 200 W           201      352      452    100%    100%     88
+i3-pd-2node-20261111T1123Z-decode          serving, decode node of a split        load 16  tensor     <= 40.0 %         0.7      2.6      4.4    100%    100%     88
+i3-pd-2node-20261111T1123Z-decode          serving, decode node of a split        load 16  net        <= 0.0010 GB/s   0.0000   0.0000   0.0002    100%    100%     88
+p4-selective-b1-20261116T0604Z             pretraining, batch 1, selective ckpt   steps    power      > 200 W           102      679      686     95%    100%     64
+p4-selective-b1-20261116T0604Z             pretraining, batch 1, selective ckpt   steps    tensor     > 40.0 %          0.0     62.3     63.8     91%    100%     64
+p4-selective-b1-20261116T0604Z             pretraining, batch 1, selective ckpt   steps    net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     64
+i4-ep8-20261116T0619Z                      serving, expert-parallel               load 4   power      > 200 W           183      261      332     95%     95%     88
+i4-ep8-20261116T0619Z                      serving, expert-parallel               load 4   tensor     <= 40.0 %         0.0      1.5      2.0    100%    100%     88
+i4-ep8-20261116T0619Z                      serving, expert-parallel               load 4   net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
+i4-ep8-20261116T0619Z                      serving, expert-parallel               load 64  power      > 200 W           319      375      423    100%    100%     88
+i4-ep8-20261116T0619Z                      serving, expert-parallel               load 64  tensor     <= 40.0 %         3.1      5.6      6.5    100%    100%     88
+i4-ep8-20261116T0619Z                      serving, expert-parallel               load 64  net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
+i5-tp8-20261116T0716Z                      serving, tensor-parallel               load 4   power      > 200 W           157      226      367     83%     83%     88
+i5-tp8-20261116T0716Z                      serving, tensor-parallel               load 4   tensor     <= 40.0 %         0.0      1.6      2.9    100%    100%     88
+i5-tp8-20261116T0716Z                      serving, tensor-parallel               load 4   net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
+
+On side = share of the 10-second checks (each over the trailing 60 s) on the side of the threshold the rule needs.
+Steady = the same, leaving out checks whose minute overlaps a training pause (start-up before the first step, or a
+checkpoint save). Serving has no pauses, so its two columns match. A check that misses is a moment the rule would
+not catch that workload if it were hidden; rules.md lists these gaps.
+Thresholds were set by looking at these recordings; there is no held-out set (see the docstring).

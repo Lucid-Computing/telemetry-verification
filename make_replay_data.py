@@ -32,7 +32,7 @@ SCALE = {"power": 1, "tensor": 10, "hbm_bw": 10, "nvlink": 1000, "pcie_tx": 1000
 
 # id -> run directory. Node names are the rental's own: both nodes of one rental, 8 x H200 each.
 # The rentals' real hostnames never reach the page: the same pseudonyms as the public Hugging Face release (2026-11-29).
-PUBLIC_HOST = {"forge-vm-lame-camellia-opossum-0": "node-a", "forge-vm-lame-camellia-opossum-1": "node-b", "f7c934d6798b": "node-c"}
+PUBLIC_HOST = {"forge-vm-lame-camellia-opossum-0": "node-a", "forge-vm-lame-camellia-opossum-1": "node-b", "f7c934d6798b": "node-c", **{n: n for n in ("node-a", "node-b", "node-c")}}   # the public dataset already uses the pseudonyms
 
 RECS = {
     "p1b": "p1b-base-b4-20261111T1151Z",
