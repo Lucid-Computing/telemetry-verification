@@ -31,6 +31,9 @@ OUT = HERE / "node" / "static" / "replay-data"
 SCALE = {"power": 1, "tensor": 10, "hbm_bw": 10, "nvlink": 1000, "pcie_tx": 1000, "net_tx": 1000}
 
 # id -> run directory. Node names are the rental's own: both nodes of one rental, 8 x H200 each.
+# The rentals' real hostnames never reach the page: the same pseudonyms as the public Hugging Face release (2026-11-29).
+PUBLIC_HOST = {"forge-vm-lame-camellia-opossum-0": "node-a", "forge-vm-lame-camellia-opossum-1": "node-b", "f7c934d6798b": "node-c"}
+
 RECS = {
     "p1b": "p1b-base-b4-20261111T1151Z",
     "p2": "p2-selective-b4-20261111T0954Z",
@@ -126,7 +129,7 @@ def load(rid):
                 phases.append([round(t), "load generator finishing", "drain"])
     phases.sort(key=lambda q: q[0])
     return {"id": rid, "run": RECS[rid], "n": n, "G": G, "t0_ns": t0, "start_utc": man["start_utc"], "gpu": man["gpus"][0]["name"],
-            "host": man["hostname"], "driver": man["driver_version"], "series": series, "series5": series5, "phases": phases,
+            "host": PUBLIC_HOST.get(man["hostname"], "node-?"), "driver": man["driver_version"], "series": series, "series5": series5, "phases": phases,
             "mark": mark, "power20": (pt, pg, pw)}
 
 

@@ -415,7 +415,7 @@ const KINDS = {
               ["Load", AX(16) + ", through a proxy"], ["Measured", "662 tokens/s out; almost every prompt token reached the decode server by transfer"]] }] },
 };
 // Hosts of rentals that had one node (2026-11-16, vast); the 2026-11-11 recordings came from a two-node rental.
-const ONE_NODE_RENTALS = new Set(["f7c934d6798b"]);
+const ONE_NODE_RENTALS = new Set(["node-c"]);   // public pseudonyms, as in the Hugging Face release
 const RAW_NAMES = ["Pretraining", "Inference", "Side by side"], KIND = ["pre", "inf"];
 // Side by side: any recordings, one row each (st.side), up to SIDE_MAX nodes in all (the split takes two). Clips are
 // lined up to start together and the shortest sets the length. A pretraining clip starts 30 s before training does.
@@ -1415,8 +1415,8 @@ const TOUR = (() => {
   function end() { cur = -1; clearInterval(tick); hole?.remove(); card?.remove(); hole = card = null; try { localStorage.setItem(KEY, "1"); } catch (e) { } }
   addEventListener("scroll", () => requestAnimationFrame(place), { passive: true });
   addEventListener("resize", () => requestAnimationFrame(place));
-  addEventListener("keydown", e => { if (cur < 0) return; if (e.key === "Escape") end();
-    else if (e.key === "ArrowRight") cur < STEPS.length - 1 ? show(cur + 1) : end(); else if (e.key === "ArrowLeft" && cur > 0) show(cur - 1); });
+  addEventListener("keydown", e => { if (cur < 0) return;   // no Escape: leaving is the card's Skip / End tour (his call, 2026-11-29)
+    if (e.key === "ArrowRight") cur < STEPS.length - 1 ? show(cur + 1) : end(); else if (e.key === "ArrowLeft" && cur > 0) show(cur - 1); });
   document.addEventListener("click", e => { if (e.target.closest("[data-tour]")) { scrollTo({ top: 0 }); show(0); } });
   // first visit: wait for the recordings to load and the page to draw, then start
   let seen = false; try { seen = !!localStorage.getItem(KEY); } catch (e) { seen = true; }
