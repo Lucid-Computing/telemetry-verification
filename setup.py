@@ -257,7 +257,7 @@ def detect_gpus():
     busy = [i for i, row in enumerate(rows) if row[2].isdigit() and int(row[2]) > 1024]
     if busy:
         log(f"WARNING: GPU(s) {', '.join(map(str, busy))} already have memory in use. Something else is running on them, "
-            "and the Walkthrough's workloads will not fit beside it.")
+            "and the BYOG page's workloads will not fit beside it.")
         log("         On vast's vLLM image that is its auto-started server: supervisorctl stop vllm; pkill -9 -f \"[V]LLM::\"")
     return names, families
 
@@ -491,7 +491,7 @@ def setup_vllm(a, families, out=None):
     try:  # vLLM's own example proxy, pinned to the release we install
         download(PD_PROXY_URL, PD_PROXY)
     except StepFailed as e:
-        log(f"vLLM: WARNING: couldn't fetch the prefill/decode proxy ({e}); only the Walkthrough's scenario C needs it")
+        log(f"vLLM: WARNING: couldn't fetch the prefill/decode proxy ({e}); only BYOG's scenario C needs it")
 
     missing = can_build_kernels()
     if missing:  # e.g. a driver-only image with no CUDA toolkit

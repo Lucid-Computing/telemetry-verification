@@ -365,15 +365,21 @@ def page(name):
     return FileResponse(HERE / "static" / name, headers=NO_CACHE)
 
 
-@app.get("/walkthrough")
-def walkthrough_view():
-    """Walkthrough: install, run workloads, connect the scheduler, try to evade the checker."""
+@app.get("/byog")
+def byog_view():
+    """Bring Your Own GPUs (was "Walkthrough" until 2026-11-28): install, run workloads, connect the scheduler, try to evade."""
     return page("walkthrough.html")
+
+
+@app.get("/walkthrough")
+def walkthrough_redirect(request: Request):
+    # old name; keeps shared links and the #yourbox anchors working (the fragment survives a redirect in browsers)
+    return RedirectResponse("/byog" + (("?" + request.url.query) if request.url.query else ""), status_code=308)
 
 
 @app.get("/setup")
 def setup_redirect():
-    return RedirectResponse("/walkthrough")
+    return RedirectResponse("/byog")
 
 
 @app.get("/node")
@@ -1108,7 +1114,7 @@ class DesignPrefix:
                     rest = path[len(p):]
                     if rest in ("", "/"):
                         rest = "/overview"
-                    if rest.startswith(("/overview", "/replay", "/walkthrough")):
+                    if rest.startswith(("/overview", "/replay", "/walkthrough", "/byog")):
                         scope = dict(scope, path=rest, raw_path=rest.encode())
                     break
         return await self.inner(scope, receive, send)

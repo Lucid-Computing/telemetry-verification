@@ -564,7 +564,7 @@ const MOCK_STRIPS = [
   { key: "net_tx", label: "Network sent to other nodes (whole node)", h: SH, max: niceMax, unit: "GB/s", fmt: v => v.toFixed(3) + " GB/s" },
 ];
 MOCK_STRIPS.forEach(st => st.gpuColor = washOf);
-const TELE_OPTS = { compact: true, strips: MOCK_STRIPS, connectHref: "/walkthrough" };
+const TELE_OPTS = { compact: true, strips: MOCK_STRIPS, connectHref: "/byog" };
 
 // Colour = what a node runs (his rule, 2026-11-27): inference blue, pretraining orange, in up to four shades each (Side by
 // side shows at most four nodes), in the order the nodes appear. A reader's own box ("Add your GPUs") is teal: the site
@@ -713,7 +713,7 @@ function withExt(base, pkey) {
       decl.forEach(j => W.jobs.push({ id: j.id, name: j.name, type: j.declared, node: ni, g: [Math.min(...j.gpus), Math.max(...j.gpus)], start: j.start - T0, limit: (j.end ?? T0 + 1e7) - T0 }));
       mineV.forEach(v => W.viol.push({ rule: v.rule, a: v.start - T0, b: v.end == null ? 1e9 : v.end - T0, gpus: v.gpus.map(g => `${ni}:${g}`), jobs: v.jobs, d: [[v.start - T0, v.detail]] }));
       const running = decl.filter(j => j.end == null);
-      const says = !J.slurm ? "No scheduler is connected, so nothing on it is declared (Walkthrough, section 3 connects one)."
+      const says = !J.slurm ? "No scheduler is connected, so nothing on it is declared (section 3 of Bring Your Own GPUs connects one)."
         : running.length ? `Slurm declares ${[...new Set(running.map(j => j.declared))].join(" and ")} on it (job ${running.map(j => j.id).join(", ")}).` : "No running Slurm job covers it, so its GPUs count as undeclared.";
       const open = mineV.filter(v => v.end == null), past = mineV.filter(v => v.end != null);
       W.extNotes.push({ name, should: `${name} is ${yourBox(e.host)}, live. ${says} The rules can't know what it really runs; you do. If its telemetry doesn't fit, a rule should break.`,
@@ -764,7 +764,7 @@ function pillsRaw(on) {
     ["Clip", W.nodes.map(clip).join("<br>")], ["Readings", "last minute: 10 a second, the counters as polled and power as the mean of 2 polls. Whole clip, the lanes and the rules: 1-second means"],
     ["Code", code.concat(ext ? [ghA("collector.py")] : [], [ghA("recording/logger.py"), ghA("recording/extras.py"), ghA("make_replay_data.py", "make_replay_data.py (recording → this page)")]).join(" · ")]];
   const menu = `<details class="menu" id="how"${st.howOpen ? " open" : ""}><summary>How it was recorded</summary><div class="how">
-      ${rows.map(([k, v]) => `<span><b>${k}</b> ${v}</span>`).join("")}<span><a href="/walkthrough">Run it yourself →</a></span></div></details>`;
+      ${rows.map(([k, v]) => `<span><b>${k}</b> ${v}</span>`).join("")}<span><a href="/byog">Run it yourself →</a></span></div></details>`;
   const has = (L, i, exact) => K.cells.some(q => q.pick[L] === i && (!exact || q.pick.every((v, j) => j === L || v === st.pick[kind][j])));
   return `<div class="wl"><div class="tabs">${RAW_NAMES.map((n, i) => `<button data-raw="${i}" class="${on && i === st.raw ? "on" : ""}">${esc(n)}</button>`).join("")}</div><span class="grow"></span>${menu}</div>` +
     (st.raw === 2 ? sideRows() : "") + (K ? `<div class="levers">${K.levers.map((lv, L) => `<div><div class="ln">${esc(lv.label)}</div><div class="pills">${lv.opts.map((o, i) =>
@@ -900,7 +900,7 @@ function steps() {
   return `<div class="steps">
     <div class="step"><span class="n">1</span><div><b>Rent an 8× H200 or 8× B200 box</b><p>The only GPUs tested so far. Allow about an hour the first time; most of it is downloads.</p></div></div>
     <div class="step"><span class="n">2</span><div><b>Run this on the box</b><pre>curl -fsS ${location.origin}/setup.py -o /tmp/setup.py &amp;&amp; python3 /tmp/setup.py --node ${location.origin}</pre>
-      <p><a href="/walkthrough">Full walkthrough</a> · code: ${ghA("setup.py")} · ${ghA("collector.py")}</p></div></div>
+      <p><a href="/byog">Bring your own GPUs</a> · code: ${ghA("setup.py")} · ${ghA("collector.py")}</p></div></div>
     <div class="step"><span class="n">3</span><div>${s3}</div></div></div>`;
 }
 
@@ -1087,7 +1087,7 @@ function act(a) {
 // ---------------------------------------------------------------- painting (runs 5× a second)
 function paintTele(el, list) {
   if (!el) return;
-  const W = list[0].W, base = { compact: true, strips: MOCK_STRIPS.filter(q => st.strips.has(q.key)), connectHref: "/walkthrough" };
+  const W = list[0].W, base = { compact: true, strips: MOCK_STRIPS.filter(q => st.strips.has(q.key)), connectHref: "/byog" };
   if (!st.zoom || W.live) return TWCLive.renderLive(el, teleData(list), base);
   // zoomed out: the whole clip on the axis, a playhead at "now", a faint line wherever the first node's recording changes phase
   const n0 = W.nodes[0], marks = IDX.recs[n0.rec].phases.map(q => W.dur - (q[0] - n0.off)).filter(a => a > 0 && a < W.dur);
@@ -1318,7 +1318,7 @@ function paintSacct(W, t) {
     const L = [...cs.values()], c0 = L[0];
     setT($("#sacctsub"), !Js.length ? "· asking the node…" : !c0 ? "· no scheduler is connected to your box"
       : `· real: scontrol show job -d -o, cluster ${L.map(c => c.cluster).join(", ")} · received ${new Date(c0.received_at * 1000).toTimeString().slice(0, 8)}, ${Math.max(0, Math.round(c0.now - c0.received_at))} s ago`);
-    setT(pre, !Js.length ? "" : !c0 ? "(nothing reported: section 3 of the Walkthrough connects one)"
+    setT(pre, !Js.length ? "" : !c0 ? "(nothing reported: section 3 of Bring Your Own GPUs connects one)"
       : L.map(c => (L.length > 1 ? `# cluster ${c.cluster}\n` : "") + (c.error ? `scontrol failed: ${c.error}` : (c.raw || "").trim() || "(no jobs)")).join("\n\n"));
     return; }
   const got = Math.floor(t / 5) * 5;

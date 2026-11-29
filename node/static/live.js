@@ -64,7 +64,7 @@
   });
   // connectHref: where "Connect a box" goes; the Walkthrough's section 1 installs the collector (Debug's own Connect page went, 2026-11-22)
   const noDataBarFor = connectHref => `<div class="nodata"><a class="act" href="${connectHref}">Connect a box</a></div>`;
-  const noDataBar = noDataBarFor("/walkthrough");
+  const noDataBar = noDataBarFor("/byog");
 
   // short: just the state (compact view), without the batch count
   const statusLine = (h, short) => {
@@ -148,7 +148,7 @@
     tip.style.left = Math.min(X(hoverAgo) + 8, W - tip.offsetWidth - 4) + "px"; tip.style.top = "2px";
   }
 
-  // opts (optional, remembered on el): { compact: true, connectHref: "/walkthrough" } for the short
+  // opts (optional, remembered on el): { compact: true, connectHref: "/byog" } for the short
   // version other pages mount. Without opts this is the Debug page's view, unchanged.
   function renderLive(el, data, opts) {
     if (opts) el._opts = opts;
@@ -188,7 +188,7 @@
       // beside the hint: Connect another box, while boxes are on the page and a slot is free (the empty state has its own)
       const room = hosts.filter(x => data[x].age_s <= 60).length < MAX_BOXES;
       const acts = el.querySelector(".acts");   // the compact view has no hint row, so no buttons beside it
-      if (acts) acts.innerHTML = hosts.length && room ? `<a class="act" href="/walkthrough">Connect another box</a>` : "";
+      if (acts) acts.innerHTML = hosts.length && room ? `<a class="act" href="/byog">Connect another box</a>` : "";
     }
     for (const x of hosts) {
       const st = boxes.querySelector(`.box[data-host="${CSS.escape(x)}"] .st`);

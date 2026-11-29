@@ -441,7 +441,7 @@ def python_with_nvml():
             return sys.executable
     sys.exit("[collector] couldn't install nvidia-ml-py: this Python has neither venv support nor pip "
              "(bare Ubuntu cloud images ship without both). Fix: apt-get install -y python3-venv python3-pip, "
-             "then rerun. Or use the Walkthrough's setup.py, which doesn't need them.")
+             "then rerun. Or use setup.py from the BYOG page (Bring Your Own GPUs), which doesn't need them.")
 
 
 def detect_keepalive():
