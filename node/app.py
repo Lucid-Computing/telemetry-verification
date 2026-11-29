@@ -84,7 +84,7 @@ app.add_middleware(GZipMiddleware, minimum_size=20_000)
 # Password only, no username. Browsers get a login page that sets a cookie;
 # the CLIs send HTTP basic auth (username ignored). /healthz and /login are open.
 AUTH_COOKIE = "twc_auth"
-OPEN_PATHS = {"/healthz", "/login", "/api/site"}
+OPEN_PATHS = {"/healthz", "/login", "/api/site", "/favicon.svg", "/favicon.ico"}
 
 
 def cookie_token():
@@ -130,7 +130,7 @@ class Auth:
             await send({"type": "websocket.close", "code": 1008})
 
 
-LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>TWC demo</title>
+LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>TWC demo</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:#fafaf9;--fg:#1c1917;--mute:#78716c;--line:#d6d3d1;--err:#b91c1c}
@@ -344,6 +344,13 @@ async def login_post(request: Request):
     r.set_cookie(AUTH_COOKIE, cookie_token(), max_age=30 * 86400, httponly=True, samesite="lax",
                  secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
     return r
+
+
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")
+def favicon():
+    # Design A, "lockstep dips" (his pick, 2026-11-28): open without login so the login page shows it too.
+    return FileResponse(HERE / "static" / "favicon.svg", media_type="image/svg+xml")
 
 
 @app.get("/healthz")
