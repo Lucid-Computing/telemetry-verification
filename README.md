@@ -2,7 +2,7 @@
 
 A proof of concept for **telemetry-based compute verification**. It checks GPU telemetry alone (power, tensor-core utilisation, network traffic) to see whether what a cluster runs matches what its operator declared.
 
-**Live demo:** https://twc-verification-node.fly.dev. The site is password-protected, so ask the author for access. Read the Overview first, then open the Replay demo.
+**Live demo:** https://telemetry-verification.fly.dev. The site is password-protected, so ask the author for access. Read the Overview first, then open the Replay demo.
 
 ## How it works
 

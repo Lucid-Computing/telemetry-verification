@@ -17,7 +17,7 @@ Everything this script prints also goes to ~/.twc-setup/logs/setup.log.
 
 --nanochat also installs nanochat, the earlier training workload (~/.twc-setup/nanochat).
 
-    TWC_PASSWORD=... python3 setup.py --node https://twc-verification-node.fly.dev
+    TWC_PASSWORD=... python3 setup.py --node https://telemetry-verification.fly.dev
 
 Asks for the site password only if the node wants one (TWC_PASSWORD skips the question). Safe to rerun. Standard library only.
 
@@ -740,7 +740,7 @@ def took(seconds):
 def main():
     global UV
     ap = argparse.ArgumentParser(description="Set up a GPU box for the TWC demo (see the top of this file)")
-    ap.add_argument("--node", default=os.environ.get("TWC_NODE", "https://twc-verification-node.fly.dev"),
+    ap.add_argument("--node", default=os.environ.get("TWC_NODE", "https://telemetry-verification.fly.dev"),
                     help="verification node URL")
     ap.add_argument("--host", help="name this machine shows up as (default: its hostname)")
     ap.add_argument("--split", help="report this box as several nodes, e.g. 4+4, or 'ask'")

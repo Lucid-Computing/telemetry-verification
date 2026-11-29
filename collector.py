@@ -5,11 +5,11 @@ It has to run ON the GPU box: NVML only sees the GPUs plugged into the machine i
 
 Try it in the foreground (Ctrl-C to stop):
 
-    TWC_PASSWORD=... python3 collector.py run --node https://twc-verification-node.fly.dev
+    TWC_PASSWORD=... python3 collector.py run --node https://telemetry-verification.fly.dev
 
 Install it so it stays on (survives logout, restarts if it crashes, starts on boot where possible):
 
-    TWC_PASSWORD=... python3 collector.py install --node https://twc-verification-node.fly.dev
+    TWC_PASSWORD=... python3 collector.py install --node https://telemetry-verification.fly.dev
     python3 collector.py status
     python3 collector.py uninstall
 

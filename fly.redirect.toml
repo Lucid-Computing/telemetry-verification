@@ -1,0 +1,31 @@
+# The old address. Since 2026-11-28 this app only redirects (308) to https://telemetry-verification.fly.dev, using the
+# same image with REDIRECT_TO set (see MovedTo in node/app.py). Deploy with: fly deploy -c fly.redirect.toml --ha=false --remote-only
+# Its volume twc_data still holds the pre-rename recordings, as a backup of what was copied to the new app.
+app = "twc-verification-node"
+primary_region = "sjc"
+
+[env]
+  REDIRECT_TO = "https://telemetry-verification.fly.dev"
+  TWC_DATA_DIR = "/data"
+
+[mounts]
+  source = "twc_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

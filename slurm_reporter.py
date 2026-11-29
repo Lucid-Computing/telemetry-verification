@@ -14,8 +14,8 @@ A job's declaration is its comment:  sbatch --comment=declared:pretraining job.s
 
 Read-only: it never changes anything in Slurm. Python 3 standard library only.
 
-    TWC_PASSWORD=... python3 slurm_reporter.py run --node https://twc-verification-node.fly.dev
-    TWC_PASSWORD=... python3 slurm_reporter.py install --node https://twc-verification-node.fly.dev
+    TWC_PASSWORD=... python3 slurm_reporter.py run --node https://telemetry-verification.fly.dev
+    TWC_PASSWORD=... python3 slurm_reporter.py install --node https://telemetry-verification.fly.dev
     python3 slurm_reporter.py status | uninstall
     python3 slurm_reporter.py once        # parse the job table and print it; sends nothing
 

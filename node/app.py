@@ -1115,3 +1115,25 @@ class DesignPrefix:
 
 
 app = Auth(DesignPrefix(app))  # noqa: F811  (wrap last so it covers HTTP + websockets; Auth outside, so a login keeps the prefix)
+
+
+class MovedTo:
+    """Site renamed 2026-11-28: twc-verification-node.fly.dev → telemetry-verification.fly.dev. The old Fly app runs this
+    same image with REDIRECT_TO set (fly.redirect.toml), so every old link and old collector lands on the new site.
+    308 keeps the method and body, so collectors' POSTs follow too. /healthz stays local for Fly's health check."""
+
+    def __init__(self, inner, target):
+        self.inner, self.target = inner, target.rstrip("/")
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path") != "/healthz":
+            qs = scope.get("query_string", b"").decode()
+            loc = self.target + quote(scope.get("path", "/")) + ("?" + qs if qs else "")
+            await send({"type": "http.response.start", "status": 308, "headers": [(b"location", loc.encode())]})
+            await send({"type": "http.response.body", "body": b""})
+            return
+        return await self.inner(scope, receive, send)
+
+
+if os.environ.get("REDIRECT_TO"):
+    app = MovedTo(app, os.environ["REDIRECT_TO"])  # noqa: F811
