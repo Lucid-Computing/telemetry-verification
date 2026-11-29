@@ -35,7 +35,7 @@ analysis/        make_replay_data.py (recordings → the Replay demo's data), ev
 docs/            SPLIT_CAVEATS.md; signed-path/, an earlier prototype of signed telemetry
 ```
 
-`node/static/theme/` (the site themes) is gitignored; see Design versions.
+`node/static/theme/` (the site theme) is gitignored; see Site theme.
 
 ## Running it
 
@@ -91,11 +91,11 @@ Two caveats. The thresholds were chosen by looking at these same recordings, so 
 - **Rule 3 needs two or more live boxes.** The collector (v0.5+) sends RDMA network counters, but the node only feeds them to rule 3 when at least two boxes stream.
 - **Node state lives in memory** on a single machine.
 
-## Design versions
+## Site theme
 
-The same pages are served in three looks, picked by the URL: `/` and `/v1/…` use the "Record" theme, `/v2/…` the Lucid-branded theme, and `/old/…` the design before them. `node/app.py` (`DesignPrefix`) strips the prefix for routing, `node/static/nav.js` keeps links inside it, and `node/static/theme/variant.js` loads the theme.
+Every page loads `node/static/theme/variant.js`, which applies the "Record" theme.
 
-**The theme files in `node/static/theme/` are gitignored, so they are not in this repository.** They are built on Lucid's design kit, which is private. They reach the live site because `fly deploy` builds from the local folder, and `.dockerignore` includes everything under `node/`. In a fresh clone the folder is missing, so every version shows the older design.
+**The theme files in `node/static/theme/` are gitignored, so they are not in this repository.** They are built on Lucid's design kit, which is private. They reach the live site because `fly deploy` builds from the local folder, and `.dockerignore` includes everything under `node/`. In a fresh clone the folder is missing, so the pages show the plain design.
 
 ## License
 
