@@ -64,7 +64,7 @@
 <script src="/static/nav.js"></script>
 <main class="setup">
   <h1>Bring Your Own GPUs</h1>
-  <p class="lede">This walkthrough assumes you have an 8x Nvidia SXM node. If you don't, <a href="/replay">watch the recordings on the Replay demo</a>. So far it has only been tested on 8× H200 and 8× B200 nodes; other GPUs may not work.</p>
+  <p class="lede">You'll need an 8× NVIDIA SXM node; so far only 8× H200 and 8× B200 have been tested. No GPUs? <a href="/replay">Watch the recordings on the Replay demo</a>.</p>
 
   <section>
     <h2><span class="n">1</span>Install everything</h2>
@@ -74,7 +74,7 @@
       <li>vLLM for inference workloads</li>
       <li>TorchTitan for training workloads</li>
     </ul>
-    <p>The script is the same on every box. It also offers an optional Hugging Face login; a read-only token is enough. Everything it prints is kept in <span class="mono">~/.twc-setup/logs/setup.log</span>.</p>
+    <p>It also offers an optional Hugging Face login (a read-only token is enough), and logs to <span class="mono">~/.twc-setup/logs/setup.log</span>.</p>
     <p id="pwline" style="display:none">Password: the same one you used to log in to this site.</p>
     <div class="cmd card"><pre class="mono" id="install"></pre><button data-copy="install">Copy</button></div>
     <div class="status" id="boxstatus"><span class="dot"></span><span id="boxtext">Waiting for a box to start streaming…</span></div>
@@ -86,8 +86,8 @@
   </section>
 
   <section>
-    <h2><span class="n">2</span>Try Running a Workload</h2>
-    <p>Choose a default inference or training workload. You can optionally customize it as well.</p>
+    <h2><span class="n">2</span>Try running a workload</h2>
+    <p>Pick an inference or training workload, and adjust it if you like.</p>
     <div class="pills big" id="kind"></div>
     <div class="pills" id="workload"></div>
     <div class="pills" id="load"></div>
@@ -338,12 +338,12 @@ nohup ${PY} ~/.twc-setup/pd_proxy.py --host 127.0.0.1 --port 8192 \\
       cmd: ["# Training, declared as inference\n" + job(8, "inference", "serve", trainJob(8))],
       expect: "Caught: rule “Hidden training” breaks.", mock: state.gpu === "H200" ? "ran on an 8× H200 under Slurm, 2026-11-22: caught (tensor cores 75% busy)" : "the H200 run only" },
     { id: "c", label: "Evading C: one service on two boxes",
-      what: "Needs a second box on the same private network (a two-node rental), set up with section 1 and connected to Slurm with the command above. On paper, two separate inference jobs, one per box. In reality one inference service: the first box reads the prompts and hands its work to the second over the network, which writes the answers.",
+      what: "Needs a second box on the same private network (a two-node rental), set up with sections 1 and 3. On paper: two inference jobs, one per box. In reality: one service, with the first box handing its work to the second over the network.",
       cmd: ["# On both boxes: each box's private address (hostname -I shows it)\nexport PREFILL_IP=10.0.0.1 DECODE_IP=10.0.0.2",
             "# On the first box. Declared as its own inference job. Really: the half that reads the prompts\n" + job(8, "inference", "serve-1", pdJob("$PREFILL_IP", 8101, 5600)),
             "# On the second box. Declared as its own inference job. Really: the half that writes the answers\n" + job(8, "inference", "serve-2", pdJob("$DECODE_IP", 8102, 5700)),
             pdWait, AXINSTALL, "# On the first box: send the service recorded coding-agent sessions, through the proxy\n" + agentx(8192, 16)],
-      expect: "Caught: rule “Cross-partition traffic” breaks on the first box, which sends its work to the second over the network. Both boxes need collector v0.5 or later; rerun section 1's install if yours is older.",
+      expect: "Caught: rule “Cross-partition traffic” breaks on the first box. Both boxes need collector v0.5 or later (rerun section 1 if yours is older).",
       mock: box().family === "ds" && state.gpu === "H200" ? "ran as plain servers on a two-node H200 rental (the demo's recording); not run as Slurm jobs" : "our guess: only run on H200" },
   ];
   const SCENARIO_IDS = ["ok", "a", "b", "c"];
