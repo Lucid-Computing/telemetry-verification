@@ -1,9 +1,8 @@
 """Reproduce the margins: run the demo's three rules over the public recordings and print how far each workload sits
 from each threshold.
 
-    pip install -r requirements-eval.txt
-    python analysis/evaluate.py                    # downloads the needed files (~230 MB) from Hugging Face, then prints the table
-    python analysis/evaluate.py --runs DIR         # use a local copy of the dataset's runs/ folder instead
+    uv run python analysis/evaluate.py                    # downloads the needed files (~230 MB) from Hugging Face, then prints the table
+    uv run python analysis/evaluate.py --runs DIR         # use a local copy of the dataset's runs/ folder instead
 
 Data: https://huggingface.co/datasets/Atharva-N/telemetry-verification (pinned by REVISION below).
 Rules: ../node/rules/ (the same code the live demo runs; rules.md says them in plain words).

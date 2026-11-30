@@ -1,6 +1,6 @@
 # The rules
 
-What the code in this folder does, in plain language. Someone who reads only this file should be able to write code that gives the same verdicts; `test_spec.py` is such a second implementation and is checked against the real one. If the code and this file disagree, one of them has a bug.
+What the code in this folder does, in plain language. Someone who reads only this file should be able to write code that gives the same verdicts; `tests/test_rules_spec.py` is such a second implementation and is checked against the real one. If the code and this file disagree, one of them has a bug.
 
 | Part | File |
 |---|---|

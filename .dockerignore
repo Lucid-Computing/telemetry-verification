@@ -1,5 +1,6 @@
 *
-!requirements-node.txt
+!pyproject.toml
+!uv.lock
 !box/
 !node/
 node/__pycache__

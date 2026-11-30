@@ -14,8 +14,8 @@ A job's declaration is its comment:  sbatch --comment=declared:pretraining job.s
 
 Read-only: it never changes anything in Slurm. Python 3 standard library only.
 
-    TWC_PASSWORD=... python3 slurm_reporter.py run --node https://telemetry-verification.fly.dev
-    TWC_PASSWORD=... python3 slurm_reporter.py install --node https://telemetry-verification.fly.dev
+    python3 slurm_reporter.py run --node https://telemetry-verification.fly.dev
+    python3 slurm_reporter.py install --node https://telemetry-verification.fly.dev
     python3 slurm_reporter.py status | uninstall
     python3 slurm_reporter.py once        # parse the job table and print it; sends nothing
 
@@ -27,7 +27,6 @@ Times: Slurm prints its controller's local time without a timezone; this convert
 local timezone of the machine it runs on, so run it on a machine with the controller's TZ.
 """
 import argparse
-import base64
 import json
 import os
 import re
@@ -151,17 +150,15 @@ def cluster_name():
 
 
 # ---------------------------------------------------------------- sending
-def post(url, body, password):
+def post(url, body):
     headers = {"Content-Type": "application/json"}
-    if password:
-        headers["Authorization"] = "Basic " + base64.b64encode(f":{password}".encode()).decode()
     try:
         return json.loads(urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=10).read() or b"{}")
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}") from None
 
 
-def run(node, password):
+def run(node):
     if not shutil.which("scontrol"):
         sys.exit("[reporter] scontrol not found: run this where Slurm's client commands work")
     urls = [u.rstrip("/") + "/api/declare" for u in node.split(",")]
@@ -180,7 +177,7 @@ def run(node, password):
                            "jobs": jobs, "raw": raw, "error": err}).encode()
         for url in urls:
             try:
-                post(url, body, password)
+                post(url, body)
                 if fails:
                     log(f"reaching {url} again")
                 fails = 0
@@ -312,9 +309,7 @@ def install(a):
         offer_slurm(True)
         n = len(read_jobs()[0])
     HOME.mkdir(parents=True, exist_ok=True)
-    password = os.environ.get("TWC_PASSWORD", "")
-    CONFIG.write_text(json.dumps({"node": a.node, "password": password}, indent=2))
-    CONFIG.chmod(0o600)                      # holds the password: owner-only
+    CONFIG.write_text(json.dumps({"node": a.node}, indent=2))
     me = HOME / "slurm_reporter.py"
     if Path(__file__).resolve() != me.resolve():
         shutil.copy(__file__, me)
@@ -391,7 +386,7 @@ def main():
     ap.add_argument("--install-slurm", action="store_true", help="install: if Slurm is missing, set up a one-box Slurm without asking")
     a = ap.parse_args()
     if a.cmd == "run":
-        run(a.node, os.environ.get("TWC_PASSWORD") or cfg.get("password", ""))
+        run(a.node)
     elif a.cmd == "once":
         jobs, _ = read_jobs()
         print(json.dumps(jobs, indent=1))

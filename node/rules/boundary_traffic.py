@@ -3,7 +3,7 @@
 Exact definition: rules.md, "Rule 3".
 
 One test is on: network. A second one, PCIe, is switched off for now (Atharva's call, 2026-11-11): set
-PCIE_TEST_ON to bring it back, and put test 2 back in rules.md and test_spec.py. With it off, a box whose
+PCIE_TEST_ON to bring it back, and put test 2 back in rules.md and tests/test_rules_spec.py. With it off, a box whose
 collector reports no network reading can never break this rule.
 
   network   A job declared inference that sits on one box, while that box sends to other boxes over its

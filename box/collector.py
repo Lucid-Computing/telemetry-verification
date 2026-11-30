@@ -5,11 +5,11 @@ It has to run ON the GPU box: NVML only sees the GPUs plugged into the machine i
 
 Try it in the foreground (Ctrl-C to stop):
 
-    TWC_PASSWORD=... python3 collector.py run --node https://telemetry-verification.fly.dev
+    python3 collector.py run --node https://telemetry-verification.fly.dev
 
 Install it so it stays on (survives logout, restarts if it crashes, starts on boot where possible):
 
-    TWC_PASSWORD=... python3 collector.py install --node https://telemetry-verification.fly.dev
+    python3 collector.py install --node https://telemetry-verification.fly.dev
     python3 collector.py status
     python3 collector.py uninstall
 
@@ -45,7 +45,6 @@ v0 deliberately leaves out signatures, nonces, prover identity and job
 declarations. This is the plain "telemetry pipe" with nothing else on top.
 """
 import argparse
-import base64
 import glob
 import json
 import math
@@ -264,11 +263,9 @@ def post(url, body, headers):
 
 
 # ---------------------------------------------------------------- sending
-def sender(node, password, host, gpus, info, batch, lock):
+def sender(node, host, gpus, info, batch, lock):
     url = node.rstrip("/") + "/api/collect"
     headers = {"Content-Type": "application/json"}
-    if password:  # the demo site's password, sent as HTTP basic auth (username ignored)
-        headers["Authorization"] = "Basic " + base64.b64encode(f":{password}".encode()).decode()
     hello_v = None   # which version of box_info this node has acknowledged (None = say hello first)
     sent, failing, next_t = 0, 0, time.monotonic()
     while True:
@@ -377,7 +374,7 @@ def part_info(full, names, p, split):
     return gpus, info
 
 
-def run(node, host, password, split=None):
+def run(node, host, split=None):
     if N is None:
         sys.exit("[collector] the Python package nvidia-ml-py is missing. "
                  "Run `python3 collector.py install ...` (it installs it) or `pip install nvidia-ml-py`.")
@@ -392,7 +389,7 @@ def run(node, host, password, split=None):
         for n in nodes:
             batch = []
             batches.append((batch, local))
-            threading.Thread(target=sender, args=(n, password, p["host"], p["gpus"], p["info"], batch, lock), daemon=True).start()
+            threading.Thread(target=sender, args=(n, p["host"], p["gpus"], p["info"], batch, lock), daemon=True).start()
     backoff = 1
     while True:
         try:
@@ -471,18 +468,13 @@ def crontab_lines():
 
 def install(a):
     HOME.mkdir(parents=True, exist_ok=True)
-    saved = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
-    password = os.environ.get("TWC_PASSWORD") or saved.get("password", "")   # a reinstall keeps the saved one
-    if not password:
-        log("note: TWC_PASSWORD is not set; the node will refuse data if it has a password")
     py = python_with_nvml()
     if sh(py, "-c", "import pynvml; pynvml.nvmlInit()").returncode != 0:
         sys.exit("[collector] NVML can't start here: no NVIDIA driver or no GPUs visible to this machine/container.")
     if a.split:
         n = int(sh(py, "-c", "import pynvml as N; N.nvmlInit(); print(N.nvmlDeviceGetCount())", check=True).stdout)
         a.split = ask_split(n) if a.split == "ask" else check_split(a.split, n)
-    CONFIG.write_text(json.dumps({"node": a.node, "host": a.host, "password": password, "split": a.split}, indent=2))
-    CONFIG.chmod(0o600)                      # holds the password: owner-only
+    CONFIG.write_text(json.dumps({"node": a.node, "host": a.host, "split": a.split}, indent=2))
     me = HOME / "collector.py"
     if Path(__file__).resolve() != me.resolve():
         shutil.copy(__file__, me)
@@ -619,7 +611,7 @@ def main():
             parse_split(split) if split else None
         except ValueError as e:
             sys.exit(f"[collector] {e}")
-        run(a.node, a.host, os.environ.get("TWC_PASSWORD") or cfg.get("password", ""), split)
+        run(a.node, a.host, split)
     elif a.cmd == "install":
         try:
             install(a)
@@ -627,7 +619,7 @@ def main():
             sys.exit(f"[collector] {e}")
     elif a.cmd == "split":
         # Change how an installed collector reports this box (as several nodes, or as one again) with
-        # everything else kept: node, name, password, keep-alive method. Does nothing if it's already that way.
+        # everything else kept: node, name, keep-alive method. Does nothing if it's already that way.
         if not cfg:
             sys.exit("[collector] not installed on this box yet; run install first")
         try:

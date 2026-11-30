@@ -1,0 +1,48 @@
+[project]
+name = "telemetry-verification"
+version = "0.1.0"
+description = "Demo: check a GPU cluster's declared workloads against its power and interconnect telemetry."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+# The verification node (node/), the only part that runs in the container.
+dependencies = [
+    "fastapi>=0.162.0",
+    "uvicorn[standard]>=0.54.0",
+    "cryptography>=46",
+    "numpy>=2.2",
+]
+
+[dependency-groups]
+# analysis/: rebuild the Replay data and reproduce the rule margins from the Hugging Face dataset.
+eval = [
+    "pyarrow>=20",
+    "huggingface_hub>=0.30",
+]
+dev = [
+    "pytest>=8",
+    "httpx>=0.28",   # FastAPI's TestClient
+    "ruff>=0.14",
+]
+
+[tool.uv]
+package = false            # a set of scripts, not an installable package
+default-groups = ["eval", "dev"]
+# Supply-chain cooldown: ignore releases younger than 3 days. Set here, not only in a user config, so every machine
+# (CI, the Docker build) resolves the same way and `uv sync --locked` accepts the lockfile.
+exclude-newer = "3 days"
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"
+# Scripts copied as they ran on the rented boxes, and the parked signed-path prototypes: kept as-is.
+extend-exclude = ["recording", "docs/signed-path", "mock-ups", "parked-pages", "notes"]
+
+[tool.ruff.lint]
+# pyflakes (real bugs: undefined names, unused imports) and the error-class pycodestyle checks.
+select = ["F", "E9", "E7", "B006", "B008"]
+ignore = ["E701", "E702", "E731", "E741"]   # one-line ifs and short lambdas are the house style
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

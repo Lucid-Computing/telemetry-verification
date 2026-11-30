@@ -7,12 +7,10 @@
 - GET /api/ivo     JSON behind /ivo (+ node public key, so the IVO can verify)
 - POST /api/reset  clear history (demo convenience)
 
-Everything sits behind a password (no username) when SITE_PASSWORD is set.
+The site is public: no login.
 State is in memory: a restart forgets everything.
 """
 import asyncio
-import base64
-import hashlib
 import json
 import math
 import os
@@ -22,12 +20,12 @@ import sys
 import time
 from collections import deque
 from pathlib import Path
-from urllib.parse import parse_qs, quote
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -42,7 +40,6 @@ BUFFER_S = 120.0
 ENERGY_TOL = 0.15          # |dE - integral(P)| / integral(P)
 ENERGY_MIN_J = 50.0        # ignore tiny intervals
 PROVER_PUBKEY = os.environ.get("PROVER_PUBKEY")  # pinned; if unset, trust on first use
-SITE_PASSWORD = os.environ.get("SITE_PASSWORD")
 
 NODE_KEY = tc.key_from_seed_b64(os.environ["NODE_KEY"]) if os.environ.get("NODE_KEY") else tc.new_key()
 NODE_PUB = tc.pub_b64(NODE_KEY)
@@ -77,83 +74,6 @@ S = State()
 app = FastAPI()
 # The Replay demo's 10 Hz recordings are up to 5 MB of JSON each; compressed they are about a quarter of that.
 app.add_middleware(GZipMiddleware, minimum_size=20_000)
-
-
-# ---------------------------------------------------------------- auth (ASGI)
-# Password only, no username. Browsers get a login page that sets a cookie;
-# the CLIs send HTTP basic auth (username ignored). /healthz and /login are open.
-AUTH_COOKIE = "twc_auth"
-OPEN_PATHS = {"/healthz", "/login", "/api/site", "/favicon.svg", "/favicon.ico"}
-
-
-def cookie_token():
-    return hashlib.sha256(f"twc-auth:{SITE_PASSWORD}".encode()).hexdigest()
-
-
-class Auth:
-    def __init__(self, inner):
-        self.inner = inner
-
-    def _ok(self, scope):
-        if not SITE_PASSWORD or scope.get("path") in OPEN_PATHS:
-            return True
-        for k, v in scope.get("headers", []):
-            if k == b"authorization" and v[:6].lower() == b"basic ":
-                try:
-                    _, _, pw = base64.b64decode(v[6:]).decode().partition(":")
-                except Exception:
-                    return False
-                if secrets.compare_digest(pw, SITE_PASSWORD):
-                    return True
-            if k == b"cookie":
-                for part in v.decode(errors="ignore").split(";"):
-                    name, _, val = part.strip().partition("=")
-                    if name == AUTH_COOKIE and secrets.compare_digest(val, cookie_token()):
-                        return True
-        return False
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] not in ("http", "websocket") or self._ok(scope):
-            return await self.inner(scope, receive, send)
-        if scope["type"] == "http":
-            path = scope.get("path", "/")
-            if path.startswith("/api/"):
-                status, headers, body = 401, [(b"content-type", b"text/plain")], b"auth required"
-            else:
-                status, body = 303, b""
-                headers = [(b"location", ("/login?next=" + quote(path)).encode())]
-            await send({"type": "http.response.start", "status": status, "headers": headers})
-            await send({"type": "http.response.body", "body": body})
-        else:
-            await receive()  # websocket.connect
-            await send({"type": "websocket.close", "code": 1008})
-
-
-LOGIN_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>Telemetry Verification</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-:root{color-scheme:light dark;--bg:#fafaf9;--fg:#1c1917;--mute:#78716c;--line:#d6d3d1;--err:#b91c1c}
-@media (prefers-color-scheme:dark){:root{--bg:#1c1917;--fg:#f5f5f4;--mute:#a8a29e;--line:#44403c;--err:#f87171}}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);
-font:15px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif}
-form{display:flex;gap:8px;align-items:center}
-input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;width:200px}
-button{font:inherit;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--fg);color:var(--bg);cursor:pointer}
-p{margin:8px 0 0;color:var(--err);font-size:13px;min-height:1em}
-</style></head><body><div>
-<form method="post" action="/login"><input type="hidden" name="next" value="__NEXT__">
-<input type="password" name="password" placeholder="password" autofocus autocomplete="current-password">
-<button>Enter</button></form><p>__ERR__</p></div></body></html>"""
-
-
-def login_page(next_path, err=""):
-    from html import escape
-    return HTMLResponse(LOGIN_HTML.replace("__NEXT__", escape(next_path)).replace("__ERR__", escape(err)),
-                        status_code=401 if err else 200)
-
-
-def safe_next(n):
-    return n if n.startswith("/") and not n.startswith("//") else "/"
 
 
 # ---------------------------------------------------------------- helpers
@@ -327,28 +247,10 @@ def overview_view():
     return page("overview.html")
 
 
-@app.get("/login")
-def login_get(next: str = "/"):
-    return login_page(safe_next(next))
-
-
-@app.post("/login")
-async def login_post(request: Request):
-    form = parse_qs((await request.body()).decode())
-    pw = (form.get("password") or [""])[0]
-    nxt = safe_next((form.get("next") or ["/"])[0])
-    if not SITE_PASSWORD or not secrets.compare_digest(pw, SITE_PASSWORD):
-        return login_page(nxt, "Wrong password.")
-    r = RedirectResponse(nxt, status_code=303)
-    r.set_cookie(AUTH_COOKIE, cookie_token(), max_age=30 * 86400, httponly=True, samesite="lax",
-                 secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
-    return r
-
-
 @app.get("/favicon.svg")
 @app.get("/favicon.ico")
 def favicon():
-    # Design A, "lockstep dips" (his pick, 2026-11-28): open without login so the login page shows it too.
+    # Design A, "lockstep dips" (his pick, 2026-11-28).
     return FileResponse(HERE / "static" / "favicon.svg", media_type="image/svg+xml")
 
 
@@ -620,12 +522,6 @@ def rec_convert(rows):
     body = {"n": n, "s": {k: [fill(sec[k][g], REC_SCALE[k]) for g in range(G if k != "net_tx" else 1)] for k in REC_SCALE}}
     fine_body = {"n": n, "hz": 10, "s": {"power": [fill(fine[g], 1) for g in range(G)]}}
     return body, fine_body, n, G
-
-
-@app.get("/api/site")
-def api_site():
-    """Whether the site asks for a password, so the pages can leave the password step out of their one-liners."""
-    return {"password": bool(SITE_PASSWORD)}
 
 
 @app.get("/api/boxes")
@@ -1093,9 +989,6 @@ app.mount("/static", NoCacheStatic(directory=HERE / "static"), name="static")
 # Local only: mock-up stages live in ../mock-ups/, which .dockerignore keeps out of the image, so this never exists online.
 if (HERE.parent / "mock-ups").is_dir():
     app.mount("/mock", NoCacheStatic(directory=HERE.parent / "mock-ups"), name="mock")
-
-
-app = Auth(app)  # noqa: F811  (wrap last so it covers HTTP + websockets)
 
 
 class MovedTo:

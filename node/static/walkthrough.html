@@ -143,19 +143,7 @@
 <script>
   const local = ["localhost", "127.0.0.1"].includes(location.hostname);
   const node = local ? "http://127.0.0.1:18999" : location.origin;
-  // With no site password (2026-11-21), the one-liners just download and run. With one, they ask for it once.
-  // A wrong password gets a redirect with an empty body, which curl saves without complaint; hence the -s check.
-  let SITE_PW = false;
-  const fetchAndRun = (file, args) => !SITE_PW ? `curl -fsS ${node}/${file} -o /tmp/${file} && python3 /tmp/${file} ${args}` : `{
-  read -rsp "Site password: " P; echo
-
-  curl -fsSu ":$P" ${node}/${file} -o /tmp/${file} &&
-  if [ -s /tmp/${file} ]; then
-    TWC_PASSWORD="$P" python3 /tmp/${file} ${args}
-  else
-    echo "Couldn't download ${file}: wrong password?"
-  fi
-}`;
+  const fetchAndRun = (file, args) => `curl -fsS ${node}/${file} -o /tmp/${file} && python3 /tmp/${file} ${args}`;
   // Comment lines render muted; textContent (what Copy uses) is unchanged.
   const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
   const setCmd = (id, text) => { document.getElementById(id).innerHTML = esc(text).replace(/^\s*#.*$/gm, m => `<span class="c">${m}</span>`); };
@@ -393,7 +381,6 @@ nohup ${PY} ~/.twc-setup/pd_proxy.py --host 127.0.0.1 --port 8192 \\
   const oneLiners = () => { setCmd("install", fetchAndRun("setup.py", `--node ${node}`));
     setCmd("sched", fetchAndRun("slurm_reporter.py", `install --install-slurm --node ${node}`)); };
   oneLiners(); setCmd("stop", STOP.join("\n"));
-  fetch("/api/site").then(r => r.json()).then(d => { SITE_PW = !!d.password; oneLiners(); }).catch(() => {});
   render();
   document.querySelectorAll("[data-copy]").forEach(b => b.onclick = e => {
     const t = $(b.dataset.copy); navigator.clipboard.writeText(t.value ?? t.textContent);

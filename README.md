@@ -2,7 +2,7 @@
 
 A proof of concept for **telemetry-based compute verification**. It checks GPU telemetry alone (power, tensor-core utilisation, network traffic) to see whether what a cluster runs matches what its operator declared.
 
-**Live demo:** https://telemetry-verification.fly.dev. The site is password-protected, so ask the author for access. Read the Overview first, then open the Replay demo.
+**Live demo:** https://telemetry-verification.fly.dev. Read the Overview first, then open the Replay demo.
 
 ## How it works
 
@@ -23,7 +23,7 @@ In the intended design, the node sits on-site in a tamper-evident enclosure. It 
 ```
 node/            the verification node (FastAPI): ingest, rule loop, APIs, the site
   app.py           server entry point (uvicorn node.app:app)
-  rules/           one file per rule, rules.md (the spec), test_spec.py (a reimplementation checked against it)
+  rules/           one file per rule; rules.md is the spec
   signing.py       Ed25519 keys and signatures for verdicts and the signed data path
   pages/, static/  Overview, Replay demo and BYOG pages; replay-data/ is what the Replay demo plays
 box/             runs on the GPU boxes; the node serves these at /collector.py, /setup.py, /slurm_reporter.py
@@ -33,17 +33,21 @@ box/             runs on the GPU boxes; the node serves these at /collector.py, 
 recording/       the scripts that recorded the public dataset (logger, servers, load, prefill/decode split)
 analysis/        make_replay_data.py (recordings → the Replay demo's data), evaluate.py + results/ (rule margins)
 docs/            SPLIT_CAVEATS.md; signed-path/, an earlier prototype of signed telemetry
+tests/           pytest: the rules against an independent reimplementation of the spec, and node smoke tests
 ```
-
-`node/static/theme/` (the site theme) is gitignored; see Site theme.
 
 ## Running it
 
+Dependencies are managed with [uv](https://docs.astral.sh/uv/).
+
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements-node.txt
-SITE_PASSWORD=pick-one .venv/bin/uvicorn node.app:app --port 8000   # the node and site at localhost:8000
-.venv/bin/python node/rules/test_spec.py                            # the rules against their spec
+uv sync                                          # .venv with the node, analysis and dev dependencies
+uv run uvicorn node.app:app --port 8000          # the node and site at localhost:8000
+uv run pytest                                    # tests
+uv run ruff check .                              # lint
 ```
+
+CI runs the lint and tests, checks that the box scripts compile on Python 3.11, and builds the Docker image.
 
 To stream from a real GPU box, follow **Bring Your Own GPUs** (`/byog`) on a running node. Its first step is a one-line install command with the node's URL filled in.
 
@@ -57,7 +61,7 @@ Deploy: `fly deploy --ha=false --remote-only` (one machine; state is in memory).
 | 2. Hidden training | A job declared `inference` has tensor-core utilisation over 40% |
 | 3. Cross-partition traffic | A job declared `inference` sends over 0.001 GB/s to other boxes over the RDMA ports |
 
-The full spec is [`node/rules/rules.md`](node/rules/rules.md). It is detailed enough to reimplement the rules from. [`test_spec.py`](node/rules/test_spec.py) is such a reimplementation, and it is checked against the real code.
+The full spec is [`node/rules/rules.md`](node/rules/rules.md). It is detailed enough to reimplement the rules from. [`tests/test_rules_spec.py`](tests/test_rules_spec.py) is such a reimplementation, and it is checked against the real code.
 
 ## What it was tested on
 
@@ -71,8 +75,7 @@ Recordings from 8×H200 nodes on two rentals: two nodes on 2026-11-11 and one no
 The raw recordings are public on Hugging Face: [Atharva-N/telemetry-verification](https://huggingface.co/datasets/Atharva-N/telemetry-verification) (CC BY 4.0). One command downloads the files the rules need (~230 MB) and runs the same rule code as the demo over every recording:
 
 ```bash
-pip install -r requirements-eval.txt
-python analysis/evaluate.py
+uv run python analysis/evaluate.py
 ```
 
 It prints, for each recording and rule input, the spread of the 60-second values and the share of 10-second checks on the side of the threshold the rule needs. The results from the dataset as published are in [`analysis/results/margins.txt`](analysis/results/margins.txt). In short:
@@ -90,12 +93,6 @@ Two caveats. The thresholds were chosen by looking at these same recordings, so 
 - **Multi-node is partly simulated.** Most composed scenarios line up recordings made at different times. `box/collector.py --split` can divide one box into pretend nodes (see [docs/SPLIT_CAVEATS.md](docs/SPLIT_CAVEATS.md)).
 - **Rule 3 needs two or more live boxes.** The collector (v0.5+) sends RDMA network counters, but the node only feeds them to rule 3 when at least two boxes stream.
 - **Node state lives in memory** on a single machine.
-
-## Site theme
-
-Every page loads `node/static/theme/variant.js`, which applies the "Record" theme.
-
-**The theme files in `node/static/theme/` are gitignored, so they are not in this repository.** They are built on Lucid's design kit, which is private. They reach the live site because `fly deploy` builds from the local folder, and `.dockerignore` includes everything under `node/`. In a fresh clone the folder is missing, so the pages show the plain design.
 
 ## License
 

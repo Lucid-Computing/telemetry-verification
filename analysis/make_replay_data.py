@@ -196,7 +196,7 @@ def spans(evals, jobs, step=5.0):
 
 
 def summary(evals):
-    n = len(evals); bad = {}
+    bad = {}
     for t, r in evals:
         for h in r["hits"]:
             bad.setdefault(h["rule"], set()).add(t)

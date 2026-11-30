@@ -17,9 +17,9 @@ Everything this script prints also goes to ~/.twc-setup/logs/setup.log.
 
 --nanochat also installs nanochat, the earlier training workload (~/.twc-setup/nanochat).
 
-    TWC_PASSWORD=... python3 setup.py --node https://telemetry-verification.fly.dev
+    python3 setup.py --node https://telemetry-verification.fly.dev
 
-Asks for the site password only if the node wants one (TWC_PASSWORD skips the question). Safe to rerun. Standard library only.
+Safe to rerun. Standard library only.
 
 It needs only python3 (3.11 or newer), git and an NVIDIA driver. It does NOT need pip or the
 python3-venv package: it fetches its own copy of uv (from PyPI, checksum-verified) and uses that to
@@ -27,7 +27,6 @@ make every environment. The same script is meant for Hopper and Blackwell: uv pi
 build from the installed driver, and each step's last check fails if that build can't use the GPUs.
 """
 import argparse
-import base64
 import getpass
 import hashlib
 import io
@@ -345,29 +344,21 @@ def uv_install(py, *args, out=None, cwd=None):
     run(UV, "pip", "install", "--python", py, *args, out=out, cwd=cwd)
 
 
-def fetch_collector(node, password):
+def fetch_collector(node):
     req = urllib.request.Request(node.rstrip("/") + "/collector.py")
-    req.add_header("Authorization", "Basic " + base64.b64encode(f":{password}".encode()).decode())
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             body = resp.read()
     except urllib.error.URLError as e:
         raise StepFailed(f"couldn't download the collector from {node}: {e}")
-    if b"def install" not in body:  # a bad password lands on the login page, which is still a 200
-        raise StepFailed("the node didn't return the collector script: wrong password?")
+    if b"def install" not in body:
+        raise StepFailed(f"{node} didn't return the collector script: is that the right address?")
     return body
 
 
 def setup_collector(a):
     log("--- collector ---")
-    password = os.environ.get("TWC_PASSWORD", "")
-    try:   # most nodes have no password: try without one first, and ask only if the node turns us away
-        body = fetch_collector(a.node, password)
-    except StepFailed:
-        if password:
-            raise
-        password = getpass.getpass("Site password: ")
-        body = fetch_collector(a.node, password)
+    body = fetch_collector(a.node)
     # Give the collector a Python that already has the NVIDIA library, so it needn't install anything itself.
     py = make_venv(COLLECTOR_VENV, own_python=False)  # the system Python is fine here: nothing gets compiled
     uv_install(py, "-q", "nvidia-ml-py")
@@ -379,7 +370,7 @@ def setup_collector(a):
             cmd += ["--host", a.host]
         if a.split:
             cmd += ["--split", a.split]
-        run(*cmd, env={**os.environ, "TWC_PASSWORD": password})
+        run(*cmd)
     # The Walkthrough's scenarios switch the box between one 8-GPU unit and two 4-GPU ones with this.
     SPLIT_CMD.parent.mkdir(parents=True, exist_ok=True)
     SPLIT_CMD.write_text(f'#!/bin/sh\n# twc-split 4+4 | off : report this box as several nodes, or as one again\n'
