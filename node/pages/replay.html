@@ -366,7 +366,7 @@ const RULES = [["undeclared_load", "Undeclared workloads", "undeclared workload"
                ["boundary_traffic", "Cross-partition traffic", "cross-partition traffic", "Separate jobs don't send bulk data to each other", "rule-3-cross-partition-traffic"]];
 const RTITLE = Object.fromEntries(RULES.map(r => [r[0], r[1]])), RSHORT = Object.fromEntries(RULES.map(r => [r[0], r[2]]));
 // The code on GitHub, linked from the page so readers can check things for themselves (his ask, 2026-11-16)
-const GH = "https://github.com/atharvanihalani/telemetry-verification/blob/main/";
+const GH = "https://github.com/Lucid-Computing/telemetry-verification/blob/main/";
 const HF = "https://huggingface.co/datasets/Atharva-N/telemetry-verification";   // the raw recordings, public (2026-11-28)
 const ghA = (path, text) => `<a href="${GH}${path}" target="_blank" rel="noopener">${text || path.split("#")[0].split("/").pop()} ↗</a>`;
 

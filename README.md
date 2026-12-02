@@ -1,10 +1,19 @@
 # Telemetry Verification
 
+[![CI](https://img.shields.io/github/actions/workflow/status/Lucid-Computing/telemetry-verification/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/Lucid-Computing/telemetry-verification/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/badge/code-Apache--2.0-D22128?style=for-the-badge&logo=apache&logoColor=white)](LICENSE)
+[![Python 3.12 | 3.13](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)](pyproject.toml)
+[![uv](https://img.shields.io/badge/managed%20by-uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white)](https://docs.astral.sh/uv/)
+[![Live demo](https://img.shields.io/badge/demo-live-0B0B0B?style=for-the-badge)](https://telemetry-verification.fly.dev)
+[![Hugging Face dataset](https://img.shields.io/badge/Hugging%20Face-dataset-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/datasets/Atharva-N/telemetry-verification)
+
 A proof of concept for **telemetry-based compute verification**. It checks GPU telemetry alone (power, tensor-core utilisation, network traffic) to see whether what a cluster runs matches what its operator declared.
 
 **Live demo:** https://telemetry-verification.fly.dev. Read the Overview first, then open the Replay demo.
 
 ## How it works
+
+![GPUs in the operator's datacenter stream telemetry to a verification node, and the central scheduler sends it the declared Slurm workloads; the node checks one against the other.](node/static/overview/fig-demo.png)
 
 ```
 GPU boxes ── collector.py ──► telemetry ──┐
@@ -45,9 +54,10 @@ uv sync                                          # .venv with the node, analysis
 uv run uvicorn node.app:app --port 8000          # the node and site at localhost:8000
 uv run pytest                                    # tests
 uv run ruff check .                              # lint
+make check                                       # everything CI runs: lint, tests, box scripts on Python 3.11
 ```
 
-CI runs the lint and tests, checks that the box scripts compile on Python 3.11, and builds the Docker image.
+CI runs `make check` on Python 3.12 and 3.13, and builds the Docker image.
 
 To stream from a real GPU box, follow **Bring Your Own GPUs** (`/byog`) on a running node. Its first step is a one-line install command with the node's URL filled in.
 
@@ -80,9 +90,9 @@ uv run python analysis/evaluate.py
 
 It prints, for each recording and rule input, the spread of the 60-second values and the share of 10-second checks on the side of the threshold the rule needs. The results from the dataset as published are in [`analysis/results/margins.txt`](analysis/results/margins.txt). In short:
 
-- **Training vs serving (rule 2):** training kept tensor cores 58–78% busy (median), serving at most 14.5%, against a 40% threshold. Every check outside training's pauses (start-up before the first step, checkpoint saves) is on the right side; during those pauses training drops below 40%.
-- **Cross-node traffic (rule 3):** the prefill node of a split sent 0.013–0.24 GB/s; every single-node job sent at most 0.0002, against 0.001.
-- **Busy floor (rule 1):** every workload sat above 200 W, except serving at 4 concurrent sessions, which dipped under it in 5–17% of checks.
+- **Training vs serving (rule 2):** training kept tensor cores 58 to 78% busy (median), serving at most 14.5%, against a 40% threshold. Every check outside training's pauses (start-up before the first step, checkpoint saves) is on the right side; during those pauses training drops below 40%.
+- **Cross-node traffic (rule 3):** the prefill node of a split sent 0.013 to 0.24 GB/s; every single-node job sent at most 0.0002, against 0.001.
+- **Busy floor (rule 1):** every workload sat above 200 W, except serving at 4 concurrent sessions, which dipped under it in 5 to 17% of checks.
 
 Two caveats. The thresholds were chosen by looking at these same recordings, so there is no held-out test. And none of these workloads were trying to evade the rules.
 
@@ -94,6 +104,16 @@ Two caveats. The thresholds were chosen by looking at these same recordings, so 
 - **Rule 3 needs two or more live boxes.** The collector (v0.5+) sends RDMA network counters, but the node only feeds them to rule 3 when at least two boxes stream.
 - **Node state lives in memory** on a single machine.
 
+## Citation
+
+GitHub's "Cite this repository" button reads [`CITATION.cff`](CITATION.cff).
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes, not in a public issue.
+
 ## License
 
 Code: [Apache-2.0](LICENSE). Data: the recordings on [Hugging Face](https://huggingface.co/datasets/Atharva-N/telemetry-verification) are CC BY 4.0.
+
+Led by [Lucid Computing](https://lucidcomputing.ai).

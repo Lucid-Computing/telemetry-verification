@@ -10,4 +10,4 @@ The scripts that made the recordings the Replay demo plays. They ran on rented 8
 | `logger.py`, `start.sh`, `stop.sh`, `mark.sh` | The telemetry logger (NVML at 20 Hz, plus the server's own metrics) and the marks that split a recording into phases |
 | `extras.py` | Once-a-second side readings: network and RDMA port counters, disk, per-link NVLink, which process holds which GPU |
 
-The TorchTitan training recipe is in [`../setup.py`](../setup.py) (`TT_RECIPE`). [`../make_replay_data.py`](../make_replay_data.py) turns the recordings into the page's data and runs the rules over them.
+The TorchTitan training recipe is in [`../box/setup.py`](../box/setup.py) (`TT_RECIPE`). [`../analysis/make_replay_data.py`](../analysis/make_replay_data.py) turns the recordings into the page's data and runs the rules over them.
