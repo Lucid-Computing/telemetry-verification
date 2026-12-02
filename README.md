@@ -13,7 +13,7 @@ A proof of concept for **telemetry-based compute verification**. It checks GPU t
 
 ## How it works
 
-![GPUs in the operator's datacenter stream telemetry to a verification node, and the central scheduler sends it the declared Slurm workloads; the node checks one against the other.](node/static/overview/fig-demo.png)
+![Inside the prover, GPU nodes run under a central Slurm scheduler. A collector on each node sends reported telemetry to the verification node; the scheduler sends its declared Slurm workloads to the same node.](docs/fig-demo.svg)
 
 ```
 GPU boxes ── collector.py ──► telemetry ──┐
@@ -41,7 +41,7 @@ box/             runs on the GPU boxes; the node serves these at /collector.py, 
   slurm_reporter.py, setup_one_box.sh   report the Slurm job table; a one-box Slurm for testing
 recording/       the scripts that recorded the public dataset (logger, servers, load, prefill/decode split)
 analysis/        make_replay_data.py (recordings → the Replay demo's data), evaluate.py + results/ (rule margins)
-docs/            SPLIT_CAVEATS.md; signed-path/, an earlier prototype of signed telemetry
+docs/            SPLIT_CAVEATS.md; fig-demo.svg (the figure above); signed-path/, an earlier prototype of signed telemetry
 tests/           pytest: the rules against an independent reimplementation of the spec, and node smoke tests
 ```
 
