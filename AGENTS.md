@@ -6,12 +6,12 @@ Notes for AI coding agents (and people) working on this repo. The README covers 
 
 ```bash
 uv sync                              # Python 3.13 (.python-version); node + eval + dev dependency groups
-uv run uvicorn node.app:app --port 8000 --reload   # the site at http://localhost:8000
-uv run pytest                        # must pass
-uv run ruff check .                  # must pass
+make run                             # the site at http://localhost:8000, with reload
+make check                           # must pass: ruff, pytest, box/*.py compiled on Python 3.11
+uv run pytest tests/test_app.py -k records   # one test
 ```
 
-CI (`.github/workflows/ci.yml`) runs those two, compiles `box/*.py` on Python 3.11, and builds the Docker image and checks `/healthz`. Run the checks before you call a change done.
+CI (`.github/workflows/ci.yml`) runs `make check` on Python 3.12 and 3.13, then builds the Docker image and checks `/healthz`. Run `make check` before you call a change done. Actions in CI are pinned to commit SHAs; Dependabot proposes updates weekly.
 
 Dependencies go in `pyproject.toml` (the node's own in `dependencies`; analysis-only ones in the `eval` group; tooling in `dev`), then `uv lock`. Never add a dependency to `box/`.
 
