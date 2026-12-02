@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Telemetry Verification: checking a GPU cluster's declared workloads against its telemetry"
+abstract: "A proof of concept for telemetry-based compute verification. A verification node checks GPU telemetry (power, tensor-core utilisation, network traffic) against the workloads a cluster's scheduler declares, using three fixed-threshold rules, tested on recordings of serving and pretraining on 8xH200 nodes."
+type: software
+authors:
+  - family-names: "Nihalani"
+    given-names: "Atharva"
+    affiliation: "Lucid Computing"
+repository-code: "https://github.com/Lucid-Computing/telemetry-verification"
+url: "https://telemetry-verification.fly.dev"
+license: Apache-2.0
+version: "0.1"
+date-released: "2026-11-29"
+keywords:
+  - ai-verification
+  - compute-governance
+  - gpu-telemetry
+  - slurm
