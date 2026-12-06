@@ -1120,8 +1120,11 @@ function paintTele(el, list) {
   if (!el) return;
   const W = list[0].W, base = { compact: true, strips: MOCK_STRIPS.filter(q => st.strips.has(q.key)), connectHref: "/byog" };
   if (!st.zoom || W.live) return TWCLive.renderLive(el, teleData(list), base);
-  // zoomed out: the whole clip on the axis, a playhead at "now", a faint line wherever the first node's recording changes phase
-  const n0 = W.nodes[0], marks = IDX.recs[n0.rec].phases.map(q => W.dur - (q[0] - n0.off)).filter(a => a > 0 && a < W.dur);
+  // zoomed out: the whole clip on the axis, a playhead at "now", a faint line wherever the first node's recording changes phase.
+  // A training recording's lines stop at its training start (his ask, 2026-12-06): every training clip starts at the same
+  // moment, but the later lines (first step, checkpoint saves) are that one recording's own and misled beside other nodes.
+  const n0 = W.nodes[0], r0 = IDX.recs[n0.rec], ph = r0.phases, start = isPre(n0.rec) && r0.mark.train_start != null ? r0.mark.train_start : Infinity;
+  const marks = ph.filter(q => q[0] <= start).map(q => W.dur - (q[0] - n0.off)).filter(a => a > 0 && a < W.dur);
   TWCLive.renderLive(el, teleWhole(W), { ...base, span: W.dur, axis: ["00:00", mmss(W.dur)], cursorAgo: W.dur - st.now, marks, tipFmt: ago => "at " + mmss(W.dur - ago) });
 }
 
