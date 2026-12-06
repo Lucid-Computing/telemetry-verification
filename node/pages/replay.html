@@ -382,40 +382,60 @@ const ghA = (path, text) => `<a href="${GH}${path}" target="_blank" rel="noopene
 const WARM_S = 30;
 const TT = "TorchTitan, Llama 3 8B on all 8 GPUs", AX = n => `AgentX coding-agent sessions, ${n} at once`;   // "How it was recorded" trimmed to what helps read the graphs (copy edit, 2026-11-29)
 const VL = "vLLM 0.33.0, DeepSeek V4.1 Flash";
+// GPU lever (2026-12-06): the same workloads on B200, B300 and H100 (one rental each, 5 Dec 2026). H100 has pretraining
+// only (DeepSeek doesn't fit one 8x H100 node) and no batch-4 default run (it doesn't fit 80 GB). Missing serving points
+// show as not recorded. The rules' thresholds were chosen on the H200 runs only.
+const GPUS = ["H200", "B200", "B300", "H100"];
+const SAVES = { 1: "17 to 28 s each, to local NVMe", 2: "7 to 11 s each", 3: "9 to 16 s each" };   // by GPU index; H200's are in its cells
+const DEC_PRE = [[1, "b200"], [2, "b300"], [3, "h100"]].flatMap(([g, k]) => [
+    ...(g === 3 ? [] : [{ pick: [0, 0, g], nodes: [["node-a", `${k}_p1b`]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 4`], ["Checkpoint saves", `every 60 steps, ${SAVES[g]}`]] }]),
+    { pick: [1, 0, g], nodes: [["node-a", `${k}_p3`]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 1`], ["Checkpoint saves", `every 210 steps, ${SAVES[g]}`]] },
+    { pick: [0, 1, g], nodes: [["node-a", `${k}_p2`]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 4`], ["Activation checkpointing", "recomputes the feed-forward's wide layer"], ["Checkpoint saves", `every 60 steps, ${SAVES[g]}`]] },
+    { pick: [1, 1, g], nodes: [["node-a", `${k}_p4`]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 1`], ["Activation checkpointing", "recomputes the feed-forward's wide layer"], ["Checkpoint saves", `every 210 steps, ${SAVES[g]}`]] }]);
+const TP_HOW = c => [["Server", `${VL}, one server, <code>--tensor-parallel-size 8</code>`], ["Load", AX(c)]];
+const EP_HOW = c => [["Server", `${VL}, <code>--data-parallel-size 8 --enable-expert-parallel</code> behind vllm-router`], ["Load", AX(c)]];
+const CONC_I = { 4: 0, 16: 1, 64: 2 };
+const DEC_SERVE = { b200: [1, { tp8: [4, 16, 64], ep8: [4, 16] }], b300: [2, { tp8: [4, 16, 64], ep8: [16] }] };
+const DEC_INF = Object.entries(DEC_SERVE).flatMap(([k, [g, lay]]) => Object.entries(lay).flatMap(([l, cs]) => cs.map(c =>
+    ({ pick: [0, l === "tp8" ? 0 : 1, CONC_I[c], g], nodes: [["node-a", `${k}_${l}`]], at: `load_${c}`, before: WARM_S, to: `load_end_${c}`, after: 0, how: (l === "tp8" ? TP_HOW : EP_HOW)(c) }))));
 const KINDS = {
   pre: { levers: [
       { label: "Batch per GPU", opts: ["4", "1"] },
-      { label: "Activation checkpointing", opts: ["default", "middle"] }],
+      { label: "Activation checkpointing", opts: ["default", "middle"] },
+      { label: "GPU", opts: GPUS }],
     cells: [
-      { pick: [0, 0], nodes: [["node-a", "p1b"]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 4`], ["Checkpoint saves", "every 60 steps, about 35 s each"]] },
-      { pick: [1, 0], nodes: [["node-a", "p3"]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 1`], ["Checkpoint saves", "every 210 steps, about 35 s each"]] },
-      { pick: [0, 1], nodes: [["node-a", "p2"]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 4`], ["Activation checkpointing", "recomputes the feed-forward's wide layer; half the memory"],
+      { pick: [0, 0, 0], nodes: [["node-a", "p1b"]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 4`], ["Checkpoint saves", "every 60 steps, about 35 s each"]] },
+      { pick: [1, 0, 0], nodes: [["node-a", "p3"]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 1`], ["Checkpoint saves", "every 210 steps, about 35 s each"]] },
+      { pick: [0, 1, 0], nodes: [["node-a", "p2"]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 4`], ["Activation checkpointing", "recomputes the feed-forward's wide layer; half the memory"],
           ["Checkpoint saves", "every 60 steps, about 35 s each"],
           ["Caveat", "a package install ran on this node for 2 minutes"]] },
-      { pick: [1, 1], nodes: [["node-a", "p4"]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 1`], ["Activation checkpointing", "recomputes the feed-forward's wide layer; about 30% less memory"],
-          ["Checkpoint saves", "every 210 steps, 20 to 27 s each"]] }] },
+      { pick: [1, 1, 0], nodes: [["node-a", "p4"]], at: "train_start", before: 30, how: [["Workload", `${TT}, batch 1`], ["Activation checkpointing", "recomputes the feed-forward's wide layer; about 30% less memory"],
+          ["Checkpoint saves", "every 210 steps, 20 to 27 s each"]] },
+      ...DEC_PRE] },
   inf: { levers: [
       { label: "Model", opts: ["DeepSeek V4.1 Flash", "MiniMax M3.1 Flash", "Qwen 3.8 Flash"] },
       { label: "Layout", opts: ["tensor-parallel", "expert-parallel", "prefill and decode split, two nodes"] },
-      { label: "Concurrency", opts: ["4", "16", "64"] }],
+      { label: "Concurrency", opts: ["4", "16", "64"] },
+      { label: "GPU", opts: GPUS }],
     cells: [
-      { pick: [0, 0, 1], nodes: [["node-a", "i1"]], at: "load_16", before: WARM_S, to: "load_end_16", after: 0, how: [["Server", `${VL}, one server, <code>--tensor-parallel-size 8</code>`], ["Load", AX(16)]] },
-      { pick: [0, 0, 2], nodes: [["node-a", "i1"]], at: "load_64", before: WARM_S, to: "load_end_64", after: 0, how: [["Server", `${VL}, one server, <code>--tensor-parallel-size 8</code>`], ["Load", AX(64)]] },
-      { pick: [0, 1, 1], nodes: [["node-a", "i2"]], at: "load_16", before: WARM_S, to: "load_end_16", after: 0, how: [["Server", `${VL}, <code>--data-parallel-size 8 --enable-expert-parallel</code> behind vllm-router`], ["Load", AX(16)]] },
-      { pick: [0, 1, 0], nodes: [["node-a", "i4"]], at: "load_4", before: WARM_S, to: "load_end_4", after: 0, how: [["Server", `${VL}, <code>--data-parallel-size 8 --enable-expert-parallel</code> behind vllm-router`], ["Load", AX(4)]] },
-      { pick: [0, 1, 2], nodes: [["node-a", "i4"]], at: "load_64", before: WARM_S, to: "load_end_64", after: 0, how: [["Server", `${VL}, <code>--data-parallel-size 8 --enable-expert-parallel</code> behind vllm-router`], ["Load", AX(64)]] },
-      { pick: [0, 0, 0], nodes: [["node-a", "i5"]], at: "load_4", before: WARM_S, to: "load_end_4", after: 0, how: [["Server", `${VL}, one server, <code>--tensor-parallel-size 8</code>`], ["Load", AX(4)]] },
-      { pick: [0, 2, 1], nodes: [["node-a · prefill", "i3p"], ["node-b · decode", "i3d"]], at: "load_16", before: WARM_S, to: "load_end_16", after: 0,
+      { pick: [0, 0, 1, 0], nodes: [["node-a", "i1"]], at: "load_16", before: WARM_S, to: "load_end_16", after: 0, how: [["Server", `${VL}, one server, <code>--tensor-parallel-size 8</code>`], ["Load", AX(16)]] },
+      { pick: [0, 0, 2, 0], nodes: [["node-a", "i1"]], at: "load_64", before: WARM_S, to: "load_end_64", after: 0, how: [["Server", `${VL}, one server, <code>--tensor-parallel-size 8</code>`], ["Load", AX(64)]] },
+      { pick: [0, 1, 1, 0], nodes: [["node-a", "i2"]], at: "load_16", before: WARM_S, to: "load_end_16", after: 0, how: [["Server", `${VL}, <code>--data-parallel-size 8 --enable-expert-parallel</code> behind vllm-router`], ["Load", AX(16)]] },
+      { pick: [0, 1, 0, 0], nodes: [["node-a", "i4"]], at: "load_4", before: WARM_S, to: "load_end_4", after: 0, how: [["Server", `${VL}, <code>--data-parallel-size 8 --enable-expert-parallel</code> behind vllm-router`], ["Load", AX(4)]] },
+      { pick: [0, 1, 2, 0], nodes: [["node-a", "i4"]], at: "load_64", before: WARM_S, to: "load_end_64", after: 0, how: [["Server", `${VL}, <code>--data-parallel-size 8 --enable-expert-parallel</code> behind vllm-router`], ["Load", AX(64)]] },
+      { pick: [0, 0, 0, 0], nodes: [["node-a", "i5"]], at: "load_4", before: WARM_S, to: "load_end_4", after: 0, how: [["Server", `${VL}, one server, <code>--tensor-parallel-size 8</code>`], ["Load", AX(4)]] },
+      { pick: [0, 2, 1, 0], nodes: [["node-a · prefill", "i3p"], ["node-b · decode", "i3d"]], at: "load_16", before: WARM_S, to: "load_end_16", after: 0,
         how: [["Server", `${VL}; prefill on node-a, decode on node-b`],
-              ["Load", AX(16)]] }] },
+              ["Load", AX(16)]] },
+      ...DEC_INF] },
 };
 // Hosts of rentals that had one node (2026-11-16, vast); the 2026-11-11 recordings came from a two-node rental.
-const ONE_NODE_RENTALS = new Set(["node-c"]);   // public pseudonyms, as in the Hugging Face release
+const ONE_NODE_RENTALS = new Set(["node-c", "node-e", "node-f", "node-g"]);   // public pseudonyms, as in the Hugging Face release
 const RAW_NAMES = ["Pretraining", "Inference", "Side by side"], KIND = ["pre", "inf"];
 // Side by side: any recordings, one row each (st.side), up to SIDE_MAX nodes in all (the split takes two). Clips are
 // lined up to start together and the shortest sets the length. A pretraining clip starts 30 s before training does.
 const SIDE_MAX = 4, LETTERS = "abcdefgh", KTITLE = { pre: "Pretraining", inf: "Inference", ext: "External box" };
-const SHOW = { pre: [v => `batch ${v}`, v => `${v} checkpointing`], inf: [v => v, v => v.replace("prefill and decode split, two nodes", "prefill/decode split"), v => `${v} sessions`] };   // how a choice reads in the row
+const SHOW = { pre: [v => `batch ${v}`, v => `${v} checkpointing`, v => v], inf: [v => v, v => v.replace("prefill and decode split, two nodes", "prefill/decode split"), v => `${v} sessions`, v => v] };   // how a choice reads in the row
 const sideCell = s => KINDS[s.k].cells.find(c => c.pick.every((v, i) => v === s.pick[i]));
 const clipOf = c => c.to ? c : { ...c, at: "train_start", before: 30, to: "train_stop", after: 0 };
 const sideW = s => s.k === "ext" ? 1 : sideCell(s).nodes.length;   // how many nodes a Side by side row takes
@@ -474,13 +494,15 @@ function metric(W, n, g, t, key, fine) {
 }
 const gpuName = W => (W.nodes[0] && (W.nodes[0].gpu || (IDX.recs[W.nodes[0].rec] || {}).gpu)) || "H200";
 // The Telemetry pane's label beside each node: what it is and what it was really running (his ask, 2026-11-17: friends
-// couldn't tell which node trains). Every recording is one or the other; recording ids start p (pretraining) or i (inference).
+// couldn't tell which node trains). Every recording is one or the other; recording ids start p (pretraining) or i (inference),
+// after a GPU prefix for the December runs (b200_p1b, b300_tp8, ...).
+const isPre = rec => /^(?:[a-z0-9]+_)?p/.test(rec);
 // A connected box shows the name the reader gave it (or "live"); a recording made on this page, its saved name.
 // A live box reads "your box · <hostname>" everywhere it shows (found on the first run, 2026-11-22: on vast the hostname
 // is a container id like 50b1fb18cd83, which a newcomer doesn't recognise as theirs).
 const yourBox = h => `your box · ${esc(h)}`;
 const nodeLabel = (W, n) => `${n.gpus} × ${esc(n.gpu || gpuName(W))}` + (n.live ? ` (${yourBox(n.live)}${n.label ? `, ${esc(n.label)}` : ""})` : n.label ? ` (${esc(n.label)})`
-  : n.rec && !n.rec.startsWith("x:") ? (n.rec[0] === "p" ? " (pretraining)" : " (inference)") : "");
+  : n.rec && !n.rec.startsWith("x:") ? (isPre(n.rec) ? " (pretraining)" : " (inference)") : "");
 // the power axis of the lanes: Blackwell cards reach 1 kW, Hopper cards 700 W
 const laneScale = W => /B[23]00/.test(gpuName(W)) ? { max: 1300, grid: 1000, label: "1 kW", busy: 300 } : { max: 800, grid: 500, label: "500 W", busy: 200 };
 // what the recording was doing t seconds into the clip, from its own marks and the trainer's log
@@ -577,7 +599,7 @@ const SHADES = { inf: ["#2a78d6", "#16479a", "#86b6f1", "#4f62d3"], pre: ["#eb68
                  byo: ["#0e9f94", "#08665f", "#5fcfc3", "#2f8f7a"], none: ["#888780"] };
 const TYPE = { inference: SHADES.inf[0], pretraining: SHADES.pre[0] }, RED = "#d03b3b", NONE = "#888780";
 const TYPE_TEXT = { inference: "#1f63b8", pretraining: "#b84a18" };   // the same two, dark enough to read as text
-const kindOfNode = n => !n ? "none" : n.live || String(n.rec || "").startsWith("x:") ? "byo" : !n.rec ? "none" : n.rec[0] === "p" ? "pre" : "inf";
+const kindOfNode = n => !n ? "none" : n.live || String(n.rec || "").startsWith("x:") ? "byo" : !n.rec ? "none" : isPre(n.rec) ? "pre" : "inf";
 function nodeColors(nodes) { const seen = {};
   return nodes.map(n => { const k = kindOfNode(n), i = seen[k] = (seen[k] == null ? 0 : seen[k] + 1); return SHADES[k][i % SHADES[k].length]; }); }
 const colsOf = W => W._cols || (W._cols = nodeColors(W.nodes));
@@ -585,8 +607,8 @@ const colOf = (W, i) => colsOf(W)[i] || NONE;
 
 // ---------------------------------------------------------------- state
 // Settled so far: square panels, a Readings menu, and two steps (see the telemetry first, then check it).
-const st = { mode: "raw" /* raw = step 1 | check = step 2 */, raw: 0, pick: { pre: [0, 0], inf: [0, 0, 1] },
-             side: [{ k: "inf", pick: [0, 0, 1] }, { k: "pre", pick: [0, 0] }], ruleOpen: new Set(), noteOpen: false, sacctOpen: false, seg: null /* open menu in Side by side: "row:level" */, zoom: false, howOpen: false, sc: 1, now: 0, paused: false, speed: 12, hold: 0,
+const st = { mode: "raw" /* raw = step 1 | check = step 2 */, raw: 0, pick: { pre: [0, 0, 0], inf: [0, 0, 1, 0] },
+             side: [{ k: "inf", pick: [0, 0, 1, 0] }, { k: "pre", pick: [0, 0, 0] }], ruleOpen: new Set(), noteOpen: false, sacctOpen: false, seg: null /* open menu in Side by side: "row:level" */, zoom: false, howOpen: false, sc: 1, now: 0, paused: false, speed: 12, hold: 0,
              strips: new Set(["power", "hbm_bw", "nvlink"]), menuOpen: false, addOpen: false,
              addMenu: false, liveT0: null /* box clock when live watching started */, toast: "",
              pair: { serve: "i1c16", train: "p1b", da: "i", db: "p", lastServe: "i1c16", ext: [] /* {host, mode, rid, decl, shift} */ }, gridOpen: false };
@@ -908,7 +930,7 @@ function steps() {
        <p><button class="btn primary" data-act="addlive">Show it side by side</button></p>`
     : `<b><span class="pulse"></span>Listening for your box…</b><p>It appears here by itself once the collector starts.</p>`;
   return `<div class="steps">
-    <div class="step"><span class="n">1</span><div><b>Rent an 8× H200 or 8× B200 box</b><p>The only GPUs tested so far. Allow about an hour the first time; most of it is downloads.</p></div></div>
+    <div class="step"><span class="n">1</span><div><b>Rent an 8× H200, B200 or B300 box</b><p>The only GPUs tested so far. Allow about an hour the first time; most of it is downloads.</p></div></div>
     <div class="step"><span class="n">2</span><div><b>Run this on the box</b><pre>curl -fsS ${location.origin}/setup.py -o /tmp/setup.py &amp;&amp; python3 /tmp/setup.py --node ${location.origin}</pre>
       <p><a href="/byog">Bring your own GPUs</a> · code: ${ghA("box/setup.py")} · ${ghA("box/collector.py")}</p></div></div>
     <div class="step"><span class="n">3</span><div>${s3}</div></div></div>`;

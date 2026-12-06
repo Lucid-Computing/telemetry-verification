@@ -30,7 +30,7 @@ sys.path.insert(0, str(HERE))
 import make_replay_data as mrd   # noqa: E402  (loading and windowing shared with the demo's own data builder)
 from make_replay_data import rules   # noqa: E402
 
-REPO, REVISION = "Atharva-N/telemetry-verification", "9ddc3d227a9c3a843a0333329f0a41ea57e211f4"   # the dataset as published (2026-11-29); "main" for the latest
+REPO, REVISION = "Atharva-N/telemetry-verification", "f667f794b2909c6aa70ec38416c46ad48b990bc1"   # the dataset with the December B200/B300/H100 runs (2026-12-06); was 9ddc3d2 (2026-11-29); "main" for the latest
 NEED = ["runs/*/run.json", "runs/*/events.jsonl", "runs/*/gpu_power/*", "runs/*/gpu_state/*", "runs/*/extras/rdma.jsonl",
         "runs/*/train.log", "runs/*/agentx/*.log"]
 # the measured stretches: (label, start mark, end mark)
@@ -41,10 +41,22 @@ SPANS = {"p1b": [("steps", "train_start", "train_stop")], "p2": [("steps", "trai
          "i4": [("load 4", "load_4", "load_end_4"), ("load 64", "load_64", "load_end_64")],
          "i5": [("load 4", "load_4", "load_end_4")],
          "i3p": [("load 16", "load_16", "load_end_16")], "i3d": [("load 16", "load_16", "load_end_16")]}
+# 2026-12-06: the December B200 / B300 / H100 runs (not used to choose any threshold)
+for _g in ("b200", "b300", "h100"):
+    for _p in ("p1b", "p2", "p3", "p4"):
+        SPANS[f"{_g}_{_p}"] = [("steps", "train_start", "train_stop")]
+SPANS.update({"b200_tp8": [(f"load {c}", f"load_{c}", f"load_end_{c}") for c in (16, 64, 4)],
+              "b200_ep8": [(f"load {c}", f"load_{c}", f"load_end_{c}") for c in (16, 4)],
+              "b300_tp8": [(f"load {c}", f"load_{c}", f"load_end_{c}") for c in (16, 64, 4)],
+              "b300_ep8": [("load 16", "load_16", "load_end_16")]})
 WHAT = {"p1b": "pretraining, batch 4", "p2": "pretraining, batch 4, selective ckpt", "p3": "pretraining, batch 1",
         "p4": "pretraining, batch 1, selective ckpt", "i1": "serving, tensor-parallel", "i2": "serving, expert-parallel",
         "i4": "serving, expert-parallel", "i5": "serving, tensor-parallel", "i3p": "serving, prefill node of a split",
         "i3d": "serving, decode node of a split"}
+for _g in ("b200", "b300", "h100"):
+    WHAT.update({f"{_g}_p1b": f"{_g.upper()} pretraining, batch 4", f"{_g}_p2": f"{_g.upper()} pretraining, batch 4, sel. ckpt",
+                 f"{_g}_p3": f"{_g.upper()} pretraining, batch 1", f"{_g}_p4": f"{_g.upper()} pretraining, batch 1, sel. ckpt",
+                 f"{_g}_tp8": f"{_g.upper()} serving, tensor-parallel", f"{_g}_ep8": f"{_g.upper()} serving, expert-parallel"})
 BUSY = rules.undeclared_load.BUSY_W
 TENSOR = rules.training_shaped.TENSOR_UTIL_PCT
 NET = rules.boundary_traffic.NET_SENT_GB_S
@@ -52,7 +64,7 @@ NET = rules.boundary_traffic.NET_SENT_GB_S
 
 def need(rid, stat):
     """The side of the threshold each recording must sit on, or None where no rule relies on it."""
-    train = rid.startswith("p")
+    train = SPANS[rid][0][0] == "steps"
     if stat == "power": return None if rid == "i3p" else ">"   # the prefill half idles; known gap, rules.md
     if stat == "tensor": return ">" if train else "<="
     if stat == "net": return ">" if rid == "i3p" else "<="
@@ -94,11 +106,18 @@ def main():
         from huggingface_hub import snapshot_download
         print(f"Downloading the files the rules need from {REPO}@{REVISION} …", file=sys.stderr)
         mrd.RUNS = Path(snapshot_download(REPO, repo_type="dataset", revision=REVISION, allow_patterns=NEED)) / "runs"
-    thr = {"power": (BUSY, "W"), "tensor": (TENSOR, "%"), "net": (NET, "GB/s")}
+    thr0 = {"power": (BUSY, "W"), "tensor": (TENSOR, "%"), "net": (NET, "GB/s")}
     fmt = {"power": "{:.0f}", "tensor": "{:.1f}", "net": "{:.4f}"}
     rows = []
     for rid in mrd.RECS:
-        rec = mrd.load(rid)
+        if rid not in SPANS:   # e.g. the downloaded dataset revision predates a recording
+            continue
+        try:
+            rec = mrd.load(rid)
+        except FileNotFoundError:
+            print(f"skipping {rid}: not in this copy of the dataset", file=sys.stderr); continue
+        # the busy floor depends on the GPU generation (rules.undeclared_load: 300 W on Blackwell)
+        thr = {**thr0, "power": (rules.undeclared_load.busy_floor_w(rec["gpu"]), "W")}
         for label, a0, a1 in SPANS[rid]:
             off, dur = rec["mark"][a0], rec["mark"][a1] - rec["mark"][a0]
             vals = judge(rec, off, dur)

@@ -33,7 +33,10 @@ SCALE = {"power": 1, "tensor": 10, "hbm_bw": 10, "nvlink": 1000, "pcie_tx": 1000
 
 # id -> run directory. Node names are the rental's own: both nodes of one rental, 8 x H200 each.
 # The rentals' real hostnames never reach the page: the same pseudonyms as the public Hugging Face release (2026-11-29).
-PUBLIC_HOST = {"forge-vm-lame-camellia-opossum-0": "node-a", "forge-vm-lame-camellia-opossum-1": "node-b", "f7c934d6798b": "node-c", **{n: n for n in ("node-a", "node-b", "node-c")}}   # the public dataset already uses the pseudonyms
+PUBLIC_HOST = {"forge-vm-lame-camellia-opossum-0": "node-a", "forge-vm-lame-camellia-opossum-1": "node-b", "f7c934d6798b": "node-c",
+               # 2026-12-05 rentals, as in the Hugging Face release (node-d, the first B200, isn't released)
+               "5b7637ae5e16": "node-e", "4a737014e6a5": "node-f", "5a4b995d439c": "node-g",
+               **{n: n for n in ("node-a", "node-b", "node-c", "node-e", "node-f", "node-g")}}   # the public dataset already uses the pseudonyms
 
 RECS = {
     "p1b": "p1b-base-b4-20261111T1151Z",
@@ -47,6 +50,16 @@ RECS = {
     "p4": "p4-selective-b1-20261116T0604Z",
     "i4": "i4-ep8-20261116T0619Z",
     "i5": "i5-tp8-20261116T0716Z",
+    # 2026-12-05: one vast 8x B200 (node-e), one RunPod 8x B300 (node-f), one RunPod 8x H100 (node-g; pretraining only).
+    # Same recipes and server scripts as the H200 runs. One serving recording per layout holds all its concurrencies.
+    "b200_p1b": "b200b-p1b-base-b4-20261205T1020Z", "b200_p2": "b200b-p2-selective-b4-20261205T1048Z",
+    "b200_p3": "b200b-p3-base-b1-20261205T1034Z", "b200_p4": "b200b-p4-selective-b1-20261205T1103Z",
+    "b200_tp8": "b200b-tp8-20261205T1117Z", "b200_ep8": "b200b-ep8-20261205T1317Z",
+    "b300_p1b": "b300-p1b-base-b4-20261205T1041Z", "b300_p2": "b300-p2-selective-b4-20261205T1110Z",
+    "b300_p3": "b300-p3-base-b1-20261205T1056Z", "b300_p4": "b300-p4-selective-b1-20261205T1124Z",
+    "b300_tp8": "b300-tp8-20261205T1206Z", "b300_ep8": "b300-ep8-20261205T1342Z",
+    "h100_p2": "h100-p2-selective-b4-20261205T0952Z", "h100_p3": "h100-p3-base-b1-20261205T1020Z",
+    "h100_p4": "h100-p4-selective-b1-20261205T0938Z",
 }
 FINE_HZ = 10   # the rate of the last-minute strips: the counters' own polling rate
 AGENTX_FROM = {"i3p": "i3d"}
@@ -132,6 +145,12 @@ def load(rid):
     return {"id": rid, "run": RECS[rid], "n": n, "G": G, "t0_ns": t0, "start_utc": man["start_utc"], "gpu": man["gpus"][0]["name"],
             "host": PUBLIC_HOST.get(man["hostname"], "node-?"), "driver": man["driver_version"], "series": series, "series5": series5, "phases": phases,
             "mark": mark, "power20": (pt, pg, pw)}
+
+
+def short_gpu(name):
+    """'NVIDIA B300 SXM6 PC' / 'NVIDIA H100 80GB HBM3' -> 'B300' / 'H100': the page labels GPUs by model only."""
+    m = re.search(r"\b([A-Z]+\d{2,4}[A-Z]?)\b", name.replace("NVIDIA ", ""))
+    return m.group(1) if m else name.replace("NVIDIA ", "")
 
 
 def evaluate(nodes, jobs, dur, step=5.0):
@@ -338,7 +357,7 @@ def main():
         (OUT / f"{rid}.json").write_text(text)
         fine = json.dumps({"id": rid, "n": rec["n"], "hz": FINE_HZ, "s": {k: [[int(round(x * SCALE[k])) for x in row] for row in v] for k, v in rec["series5"].items()}}, separators=(",", ":"))
         (OUT / f"{rid}.hz{FINE_HZ}.json").write_text(fine)
-        index["recs"][rid] = {"run": rec["run"], "n": rec["n"], "gpus": rec["G"], "gpu": rec["gpu"].replace("NVIDIA ", ""), "host": rec["host"],
+        index["recs"][rid] = {"run": rec["run"], "n": rec["n"], "gpus": rec["G"], "gpu": short_gpu(rec["gpu"]), "host": rec["host"],
                               "start_utc": rec["start_utc"], "driver": rec["driver"], "phases": [q[:2] for q in rec["phases"]],
                               "mark": {k: round(v) for k, v in rec["mark"].items() if not k.startswith("_")}}
         print(f"{rid}: {rec['n']} s, {len(text) // 1024} KB at 1 Hz, {len(fine) // 1024} KB at {FINE_HZ} Hz")
