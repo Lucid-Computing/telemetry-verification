@@ -30,7 +30,7 @@ sys.path.insert(0, str(HERE))
 import make_replay_data as mrd   # noqa: E402  (loading and windowing shared with the demo's own data builder)
 from make_replay_data import rules   # noqa: E402
 
-REPO, REVISION = "Atharva-N/telemetry-verification", "f667f794b2909c6aa70ec38416c46ad48b990bc1"   # the dataset with the December B200/B300/H100 runs (2026-12-06); was 9ddc3d2 (2026-11-29); "main" for the latest
+REPO, REVISION = "Atharva-N/telemetry-verification", "e4357490a3ab69554eaaf16d2974a9b945d88607"   # the dataset with the December B200/B300/H100 runs and the 12-06 EP8 reruns; earlier pins: f667f79, 9ddc3d2 (2026-11-29); "main" for the latest
 NEED = ["runs/*/run.json", "runs/*/events.jsonl", "runs/*/gpu_power/*", "runs/*/gpu_state/*", "runs/*/extras/rdma.jsonl",
         "runs/*/train.log", "runs/*/agentx/*.log"]
 # the measured stretches: (label, start mark, end mark)
