@@ -847,6 +847,9 @@ def main():
         outcome, seconds = result[name]
         log(f"{name}: {outcome} ({took(seconds)})")
     log(f"Setup has finished and this terminal is free. A copy of everything above is in {SETUP_LOG}")
+    if not a.skip_collector:   # the collector printed a one-time pairing link far above; say how to get another (2026-12-06)
+        log(f"To record this box from the Replay demo, open the pairing link the collector printed, or get a new one: "
+            f"python3 {Path.home() / '.twc-collector' / 'collector.py'} link")
     if downloading and downloading[1] == "already downloaded":
         log(f"The serving model is already downloaded ({downloading[0]}): inference commands will start without downloading.")
     elif downloading and downloading[1].startswith(("started", "already running")):

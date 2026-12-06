@@ -40,7 +40,7 @@ The rules are the core of the project, and `rules.md` is written so someone coul
 ## Things that look wrong but aren't
 
 - **`node/static/theme/` is missing in a clone.** It holds a site theme built on a private design kit and is gitignored. Without it the pages fall back to the plain design; that is expected.
-- **The site has no login, and the write endpoints are open.** It is a public demo with in-memory state.
+- **The site has no login, but every write needs a key** (`node/access.py`). A box registers its name once (`POST /api/boxes/register`) and sends its key with each write; a browser controls a box's recordings only after the collector's one-time pairing link; `/api/reset` needs `ADMIN_KEY` (a Fly secret). Anyone can still register a box of their own and stream made-up numbers under its own name: that's the open-demo trade-off, not a bug. Live state is in memory; recordings and key hashes are in `TWC_DATA_DIR`.
 - **Telemetry is unsigned.** That is a stated limit of the prototype (README, Limits), not a bug to fix in passing.
 - **Dense one-line style** (`a = 1; b = 2`, one-line `if`) is the house style. Ruff's format check is off on purpose; don't reformat whole files.
 

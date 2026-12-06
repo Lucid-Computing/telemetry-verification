@@ -41,8 +41,14 @@ each part gets its own sender and shows up as its own host (<host>-a, <host>-b, 
 renumbered from 0. The hello stays honest (real hostname + each GPU's physical index). What this
 fakes vs real multi-node: docs/SPLIT_CAVEATS.md. `install --split ask` prompts for the split.
 
-v0 deliberately leaves out signatures, nonces, prover identity and job
-declarations. This is the plain "telemetry pipe" with nothing else on top.
+Keys (v0.6, 2026-12-06): the node only accepts data from a box with that box's key. The first time a box connects,
+the collector registers its name with the node (POST /api/boxes/register) and keeps the key it gets back in
+~/.twc-collector/config.json (readable by this user only); every batch carries it. Nothing to copy or type. The node also
+hands back a one-time pairing link: open it in a browser to record this box from the Replay page.
+`python3 collector.py link` prints a fresh link. To carry a box's identity over to a new machine, install with --key.
+
+v0 deliberately leaves out signatures, nonces and prover identity. This is the plain "telemetry pipe" with a write key
+on top.
 """
 import argparse
 import glob
@@ -66,8 +72,8 @@ try:
 except ImportError:     # `install` can fix this; `run` will say so
     N = None
 
-VERSION = "v0.5"     # v0.2: says hello (box info) before its first batch; v0.3: --split; v0.4: minor number in hello;
-                     # v0.5: what the box sends over its RDMA network ports (net_tx_gb_s)
+VERSION = "v0.6"     # v0.2: says hello (box info) before its first batch; v0.3: --split; v0.4: minor number in hello;
+                     # v0.5: what the box sends over its RDMA network ports (net_tx_gb_s); v0.6: write keys + pairing links
 STARTED_AT = time.time()
 FAST_HZ = 10        # power readings per second, per GPU
 SLOW_EVERY = 10     # read the slow fields every 10th fast tick (= 1 Hz)
@@ -246,9 +252,9 @@ def box_info(handles, gpm):
 
 
 class HttpError(Exception):
-    def __init__(self, code, text):
+    def __init__(self, code, text, data=None):
         super().__init__(f"HTTP {code}: {text}")
-        self.code = code
+        self.code, self.data = code, data or {}
 
 
 def post(url, body, headers):
@@ -256,16 +262,81 @@ def post(url, body, headers):
         return json.loads(urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=5).read() or b"{}")
     except urllib.error.HTTPError as e:   # keep the node's explanation (e.g. "already shows 4 boxes")
         try:
-            text = json.loads(e.read()).get("error") or e.reason
+            data = json.loads(e.read()); text = data.get("error") or e.reason
         except Exception:
-            text = e.reason
-        raise HttpError(e.code, text) from None
+            data, text = {}, e.reason
+        raise HttpError(e.code, text, data) from None
+
+
+# ---------------------------------------------------------------- keys (v0.6)
+_CFG_LOCK = threading.Lock()
+
+
+def load_cfg():
+    return json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+
+
+def save_cfg(cfg):
+    HOME.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2))
+    tmp.chmod(0o600)                     # the keys are in here: readable by this user only
+    tmp.replace(CONFIG)
+
+
+def saved_key(node, host):
+    return load_cfg().get("keys", {}).get(node.rstrip("/"), {}).get(host)
+
+
+def remember_key(node, host, key):
+    with _CFG_LOCK:
+        cfg = load_cfg()
+        cfg.setdefault("keys", {}).setdefault(node.rstrip("/"), {})[host] = key
+        save_cfg(cfg)
+
+
+def forget_key(node, host):
+    with _CFG_LOCK:
+        cfg = load_cfg()
+        cfg.get("keys", {}).get(node.rstrip("/"), {}).pop(host, None)
+        save_cfg(cfg)
+
+
+def pair_link(node, code):
+    return f"{node.rstrip('/')}/replay?claim={code}"
+
+
+def register(node, host, kind="box"):
+    """Claim this name on the node and keep the key. Returns the key; says how to open the pairing link."""
+    try:
+        r = post(node.rstrip("/") + "/api/boxes/register", json.dumps({"kind": kind, "name": host}).encode(),
+                 {"Content-Type": "application/json"})
+    except HttpError as e:
+        if e.code == 409:
+            alt = e.data.get("suggest")
+            raise RuntimeError(f"the name '{host}' is already taken on {node}. Install again with another name, "
+                               f"e.g. --host {alt or host + '-2'}") from None
+        if e.code == 404:
+            raise RuntimeError(f"{node} is an older node without keys; use an older collector") from None
+        raise
+    remember_key(node, host, r["key"])
+    log(f"{node}: registered '{host}'. To record it from the Replay page, open this link once, in your browser: "
+        f"{pair_link(node, r['claim'])}")
+    return r["key"]
+
+
+def key_for(node, host):
+    return saved_key(node, host) or register(node, host)
+
+
+def auth(key):
+    return {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
 
 
 # ---------------------------------------------------------------- sending
 def sender(node, host, gpus, info, batch, lock):
     url = node.rstrip("/") + "/api/collect"
-    headers = {"Content-Type": "application/json"}
+    headers = None   # set once this box has its key for this node (registering first if needed)
     hello_v = None   # which version of box_info this node has acknowledged (None = say hello first)
     sent, failing, next_t = 0, 0, time.monotonic()
     while True:
@@ -279,6 +350,8 @@ def sender(node, host, gpus, info, batch, lock):
                 me = dict(info)
             if not rows:
                 continue
+            if headers is None:
+                headers = auth(key_for(node, host))
             if me.get("_v") is not None and hello_v != me["_v"]:   # introduce ourselves before any samples
                 try:
                     hello = {k: v for k, v in me.items() if k != "_v"}
@@ -298,6 +371,13 @@ def sender(node, host, gpus, info, batch, lock):
                 failing = 0
             if sent == 1 or sent % 600 == 0:
                 log(f"{node}: sent batch {sent} ({len(rows)} samples, {len(body) // 1024} KB)")
+        except HttpError as e:
+            failing += 1
+            if e.code == 401 and e.data.get("need_register"):   # the node doesn't know this name (e.g. it lost its key file)
+                forget_key(node, host); headers = None; hello_v = None
+                log(f"{node}: node doesn't know '{host}'; registering again")
+            elif failing <= 3 or failing % 60 == 0:
+                log(f"{node}: send failed ({failing} in a row), dropped this batch: {e}")
         except Exception as e:               # never let the sender thread die
             failing += 1
             if failing <= 3 or failing % 60 == 0:  # don't flood the log during a long outage
@@ -474,7 +554,26 @@ def install(a):
     if a.split:
         n = int(sh(py, "-c", "import pynvml as N; N.nvmlInit(); print(N.nvmlDeviceGetCount())", check=True).stdout)
         a.split = ask_split(n) if a.split == "ask" else check_split(a.split, n)
-    CONFIG.write_text(json.dumps({"node": a.node, "host": a.host, "split": a.split}, indent=2))
+    with _CFG_LOCK:   # keep any keys this box already has
+        cfg = load_cfg()
+        cfg.update(node=a.node, host=a.host, split=a.split)
+        save_cfg(cfg)
+    nodes = [n.strip() for n in a.node.split(",") if n.strip()]
+    hosts = [p["host"] for p in split_parts(a.host, a.split)]
+    if a.key:
+        if len(hosts) != 1:
+            raise ValueError("--key works for one box name; it can't be used with --split")
+        for n in nodes:
+            remember_key(n, hosts[0], a.key)
+    for n in nodes:   # register now, so a taken name or the pairing link shows up here, not in a background log
+        for h in hosts:
+            if saved_key(n, h):
+                log(f"{n}: '{h}' already has its key here; `python3 {HOME / 'collector.py'} link` prints a pairing link")
+            else:
+                try:
+                    register(n, h)
+                except RuntimeError as e:
+                    raise ValueError(str(e)) from None
     me = HOME / "collector.py"
     if Path(__file__).resolve() != me.resolve():
         shutil.copy(__file__, me)
@@ -594,12 +693,14 @@ def status():
 def main():
     cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     ap = argparse.ArgumentParser(description="GPU telemetry collector (see the top of this file)")
-    ap.add_argument("cmd", nargs="?", default="run", choices=["run", "install", "uninstall", "status", "split"])
+    ap.add_argument("cmd", nargs="?", default="run", choices=["run", "install", "uninstall", "status", "split", "link"])
     ap.add_argument("value", nargs="?", help="for split: how to report this box from now on, e.g. 4+4, or off for one box")
     ap.add_argument("--node", help="node URL; comma-separate several to send to all of them", default=os.environ.get("TWC_NODE") or cfg.get("node") or "http://localhost:8000")
     ap.add_argument("--host", default=cfg.get("host") or socket.gethostname(), help="name this machine shows up as")
     ap.add_argument("--via", default="auto", choices=["auto", "systemd", "supervisor", "loop"],
                     help="install only: force a keep-alive method")
+    ap.add_argument("--key", help="install only: reuse the key a previous box had under this name (printed nowhere else: "
+                    "find it in that box's ~/.twc-collector/config.json)")
     ap.add_argument("--split", help="prototyping: report this one box as several nodes, e.g. 4+4 or 2+2+4 "
                     "(install: 'ask' prompts). install without --split turns splitting off")
     a = ap.parse_args()
@@ -634,6 +735,18 @@ def main():
             install(a)
         except ValueError as e:
             sys.exit(f"[collector] {e}")
+    elif a.cmd == "link":
+        # A fresh one-time pairing link per box name, for a browser that should control this box's recordings.
+        for n in [x.strip() for x in a.node.split(",") if x.strip()]:
+            for h in [p["host"] for p in split_parts(a.host, a.split or cfg.get("split"))]:
+                key = saved_key(n, h)
+                if not key:
+                    print(f"{n}: '{h}' has no key here yet (run install first)"); continue
+                try:
+                    r = post(n.rstrip("/") + "/api/boxes/link", json.dumps({"host": h}).encode(), auth(key))
+                    print(f"{n}: open this once in your browser to record '{h}' from the Replay page: {pair_link(n, r['claim'])}")
+                except (HttpError, OSError) as e:
+                    print(f"{n}: couldn't get a link for '{h}': {e}")
     elif a.cmd == "uninstall":
         uninstall()
     else:

@@ -75,6 +75,7 @@
       <li>TorchTitan for training workloads</li>
     </ul>
     <p>It also offers an optional Hugging Face login (a read-only token is enough), and logs to <span class="mono">~/.twc-setup/logs/setup.log</span>.</p>
+    <p>Only your box can send under its hostname. To record it from the Replay demo, open the one-time link the collector prints. For a new link, run <span class="mono">python3 ~/.twc-collector/collector.py link</span>.</p>
     <div class="cmd card"><pre class="mono" id="install"></pre><button data-copy="install">Copy</button></div>
     <div class="status" id="boxstatus"><span class="dot"></span><span id="boxtext">Waiting for a box to start streaming…</span></div>
     <div id="busy" class="busy" style="display:none"><b>Something is already using your GPUs</b> (<span id="busymem"></span>), and the workloads below won't fit beside it.

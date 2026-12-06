@@ -595,6 +595,19 @@ const st = { mode: "raw" /* raw = step 1 | check = step 2 */, raw: 0, pick: { pr
 // /api/boxes every 2 s: the connected boxes and the recordings made on this page. A live row's readings come from
 // /api/boxes/rows every second and are kept here (box clock, natural units), so the lanes can show the whole watch.
 const BOXES = { boxes: [], recordings: [], ver: 0, sig: "", at: 0 }, LIVEHIST = {}, LIVEJ = {}, JUDGE = {};
+// Paired browsers (2026-12-06): only a browser holding a box's claim token may record it or rename/delete its recordings.
+// The token comes from the one-time link the collector prints (/replay?claim=CODE), swapped once at /api/claim.
+const CLAIM_KEY = "twc-claims";
+const claims = () => { try { return JSON.parse(localStorage.getItem(CLAIM_KEY) || "{}"); } catch (e) { return {}; } };
+const owns = host => !!claims()[host];
+const claimHdr = host => ({ "Content-Type": "application/json", ...(owns(host) ? { "X-Claim-Token": claims()[host] } : {}) });
+const NOT_PAIRED = host => `This browser isn't paired with ${esc(host)}. On the box, run <code>python3 ~/.twc-collector/collector.py link</code> and open the link it prints.`;
+(async () => { const code = new URLSearchParams(location.search).get("claim"); if (!code) return;
+  history.replaceState(null, "", location.pathname + location.hash);   // the code works once: don't leave it in the address bar
+  const r = await (await fetch("/api/claim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json();
+  if (r.ok) { try { localStorage.setItem(CLAIM_KEY, JSON.stringify({ ...claims(), [r.host]: r.token })); } catch (e) {} }
+  st.raw = 2; st.toast = r.ok ? `Paired with ${esc(r.host)}.` : esc(r.error || "That pairing link didn't work. On the box, run collector.py link for a new one.");
+  render(); })();
 // a recording made on the page, judged by the real rules under one declaration (the node runs them once and keeps the answer)
 function fetchJudge(rid, decl) { const k = `${rid}|${decl}`; if (JUDGE[k]) return; JUDGE[k] = "loading";
   fetch(`/api/recordings/${rid}/judged?decl=${decl}`).then(r => r.json()).then(v => { JUDGE[k] = Array.isArray(v) ? v : []; JUDGE.ver = (JUDGE.ver || 0) + 1; render(); }).catch(() => { delete JUDGE[k]; }); }
@@ -803,7 +816,7 @@ function sideRows() {
         `<button data-xmode="${i}:live" class="${s.mode === "live" ? "on" : ""}"${box ? "" : ` disabled title="this box isn't connected right now"`}>Live<small>${box ? "what the box is doing now" : "not connected"}</small></button>` +
         `<div class="g">Recordings of this box</div>` + (recs.length ? recs.map(m => `<button data-xrec="${i}:${m.id}" class="${s.mode === "rec" && m.id === s.rid ? "on" : ""}">${esc(m.name)}<small>${mmss(m.n)} · ${new Date(m.started * 1000).toTimeString().slice(0, 5)}</small></button>`).join("")
           : `<div class="none">none yet: use Record while it's live</div>`) +
-        (s.mode === "rec" && rec ? `<div class="divl"></div><button class="danger" data-xdel="${i}">Delete “${esc(rec.name)}”</button>` : "") + `</div>` : ""}</span>`;
+        (s.mode === "rec" && rec && owns(rec.host) ? `<div class="divl"></div><button class="danger" data-xdel="${i}">Delete “${esc(rec.name)}”</button>` : "") + `</div>` : ""}</span>`;
       const val = s.mode === "live" ? s.name || "" : rec ? rec.name : "";
       const nameBox = `<span class="sep">›</span><input class="xname" data-xname="${i}" value="${esc(val)}" placeholder="name your workload" title="${s.mode === "live" ? "A label for this box; also the name a recording is saved under" : "Rename this recording"}">`;
       const tail = s.mode === "live" ? `<button class="recbtn" data-recbtn="${i}"></button>` : shiftCtl(i, s, C[first] || NONE);
@@ -1010,19 +1023,24 @@ function bind() {
   on("[data-xmode]", b => { const s = st.side[+b.dataset.xmode.split(":")[0]]; sideSet(() => { s.mode = "live"; }); });
   on("[data-xrec]", b => { const [i, id] = b.dataset.xrec.split(":"), s = st.side[+i]; sideSet(() => { s.mode = "rec"; s.rid = id; s.shift = 0; }); });
   on("[data-xdel]", async b => { const s = st.side[+b.dataset.xdel], m = BOXES.recordings.find(x => x.id === s.rid); if (!m || !confirm(`Delete the recording “${m.name}”? This can't be undone.`)) return;
-    await fetch(`/api/recordings/${m.id}/delete`, { method: "POST" }); await pollBoxes();
+    const r = await fetch(`/api/recordings/${m.id}/delete`, { method: "POST", headers: claimHdr(m.host) });
+    if (!r.ok) { st.toast = r.status === 403 ? NOT_PAIRED(m.host) : `Couldn't delete: ${esc((await r.json()).error || r.status)}`; render(); return; }
+    await pollBoxes();
     const other = BOXES.recordings.find(x => x.host === s.host), box = BOXES.boxes.find(x => x.host === s.host);
     sideSet(() => { if (box) s.mode = "live"; else if (other) s.rid = other.id; else st.side.splice(st.side.indexOf(s), 1); }); });
   // the name box: a live row's label (and the name a recording gets); a recorded row's name, renamed on the node
   on("[data-xname]", b => { const s = st.side[+b.dataset.xname]; if (s.mode === "live") s.name = b.value.slice(0, 80); }, "oninput");
   on("[data-xname]", async b => { const s = st.side[+b.dataset.xname]; if (s.mode === "rec" && b.value.trim()) {
-    await fetch(`/api/recordings/${s.rid}/rename`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: b.value.trim() }) }); await pollBoxes(); } }, "onchange");
+    const r = await fetch(`/api/recordings/${s.rid}/rename`, { method: "POST", headers: claimHdr(s.host), body: JSON.stringify({ name: b.value.trim() }) });
+    if (!r.ok) { st.toast = r.status === 403 ? NOT_PAIRED(s.host) : `Couldn't rename: ${esc((await r.json()).error || r.status)}`; }
+    await pollBoxes(); render(); } }, "onchange");
   on("[data-xname]", (b, e) => { if (e.key === "Enter") b.blur(); }, "onkeydown");
   on("[data-recbtn]", async b => { const s = st.side[+b.dataset.recbtn], box = BOXES.boxes.find(x => x.host === s.host); if (!box) return;
-    const json = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host: s.host, name: s.name }) };
-    if (box.recording) { const r = await (await fetch("/api/recordings/stop", json)).json();
-      st.toast = r.ok ? `Saved “${esc(r.recording.name)}” (${mmss(r.recording.n)}). It's under Recorded for ${esc(s.host)}.` : `Not saved: ${esc(r.error || "unknown error")}`; }
-    else { await fetch("/api/recordings/start", json); st.toast = ""; }
+    if (!owns(s.host)) { st.toast = NOT_PAIRED(s.host); render(); return; }
+    const json = { method: "POST", headers: claimHdr(s.host), body: JSON.stringify({ host: s.host, name: s.name }) };
+    if (box.recording) { const res = await fetch("/api/recordings/stop", json), r = await res.json();
+      st.toast = r.ok ? `Saved “${esc(r.recording.name)}” (${mmss(r.recording.n)}). It's under Recorded for ${esc(s.host)}.` : res.status === 403 ? NOT_PAIRED(s.host) : `Not saved: ${esc(r.error || "unknown error")}`; }
+    else { const res = await fetch("/api/recordings/start", json); st.toast = res.status === 403 ? NOT_PAIRED(s.host) : ""; }
     await pollBoxes(); render(); });
   on("[data-sopt]", b => { const [i, L, j] = b.dataset.sopt.split(":").map(Number), s = st.side[i], q = nearest(s.k, s.pick, L, j); if (q) sideSet(() => { s.pick = [...q.pick]; }); });
   on("[data-srm]", b => sideSet(() => st.side.splice(+b.dataset.srm, 1)));
@@ -1325,7 +1343,8 @@ function paint() {
   if (tt) tt.textContent = world().dur == null ? `${mmss(st.now)} watched` : `${mmss(st.now)} / ${mmss(world().dur)}`;
   document.querySelectorAll("[data-recbtn]").forEach(b => { const s = st.side[+b.dataset.recbtn], box = BOXES.boxes.find(x => x.host === s.host), r = box && box.recording;
     const h = r ? `<span class="d"></span>Recording ${mmss(r.since_s + (Date.now() - BOXES.at) / 1000)} · Stop` : `<span class="d"></span>Record`;
-    if (b._h !== h) { b.innerHTML = h; b._h = h; b.classList.toggle("on", !!r); } });
+    if (b._h !== h) { b.innerHTML = h; b._h = h; b.classList.toggle("on", !!r); }
+    b.title = owns(s.host) ? "" : "Pair this browser first: on the box, run collector.py link"; });
   paintTele($("#tele"), [{ W, t }]); paintTL($("#tl"), W, t); paintRules($("#rules"), W, t); paintArch(W, t); paintSacct(W, t);
 }
 let last = performance.now();

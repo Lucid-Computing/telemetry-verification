@@ -12,7 +12,7 @@ mkdir -p /etc/slurm /var/spool/slurmctld /var/spool/slurmd /var/log/slurm /run/m
 chown -R munge:munge /etc/munge /var/lib/munge /var/log/munge /run/munge; chmod 400 /etc/munge/munge.key
 pgrep -x munged || su -s /bin/sh munge -c munged
 cat > /etc/slurm/slurm.conf <<CONF
-ClusterName=twc
+ClusterName=verify
 SlurmctldHost=$H
 SlurmUser=root
 AuthType=auth/munge

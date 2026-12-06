@@ -41,7 +41,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "v0.2"     # v0.2: install offers a one-box Slurm when there is none
+VERSION = "v0.3"     # v0.2: install offers a one-box Slurm when there is none; v0.3: write key per cluster name (2026-12-06)
 POLL_S = 5
 HOME = Path(os.environ.get("TWC_REPORTER_DIR", Path.home() / ".twc-slurm-reporter"))
 CONFIG = HOME / "config.json"
@@ -149,20 +149,78 @@ def cluster_name():
     return m.group(1) if m else "slurm"
 
 
+def report_name(given=None):
+    """The name this cluster reports under. The node gives each name to one reporter only (v0.3), and every one-box
+    Slurm from setup is called 'verify' ('twc' before 2026-12-06), so by default the reporter's own hostname is added:
+    'verify-<host>'."""
+    name = given or f"{cluster_name()}-{socket.gethostname()}"
+    return re.sub(r"[^A-Za-z0-9._-]", "-", name)[:64].lstrip("._-") or "slurm"
+
+
 # ---------------------------------------------------------------- sending
-def post(url, body):
-    headers = {"Content-Type": "application/json"}
+class HttpError(RuntimeError):
+    def __init__(self, code, text, data=None):
+        super().__init__(f"HTTP {code}: {text}")
+        self.code, self.data = code, data or {}
+
+
+def post(url, body, key=None):
+    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
     try:
         return json.loads(urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=10).read() or b"{}")
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}") from None
+        raw = e.read()[:2000].decode(errors="replace")
+        try:
+            data = json.loads(raw)
+        except Exception:
+            data = {}
+        raise HttpError(e.code, data.get("error") or raw[:200], data) from None
 
 
-def run(node):
+# Keys (v0.3): the node accepts a cluster's reports only with the key it handed out when that name first registered.
+def _cfg():
+    return json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+
+
+def _save(cfg):
+    HOME.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2)); tmp.chmod(0o600); tmp.replace(CONFIG)
+
+
+def saved_key(node, name):
+    return _cfg().get("keys", {}).get(node.rstrip("/"), {}).get(name)
+
+
+def set_key(node, name, key):
+    cfg = _cfg()
+    k = cfg.setdefault("keys", {}).setdefault(node.rstrip("/"), {})
+    if key:
+        k[name] = key
+    else:
+        k.pop(name, None)
+    _save(cfg)
+
+
+def register(node, name):
+    try:
+        r = post(node.rstrip("/") + "/api/boxes/register", json.dumps({"kind": "cluster", "name": name}).encode())
+    except HttpError as e:
+        if e.code == 409:
+            raise RuntimeError(f"the cluster name '{name}' is already taken on {node}: install again with "
+                               f"--cluster {e.data.get('suggest') or name + '-2'}") from None
+        raise
+    set_key(node, name, r["key"])
+    log(f"{node}: registered cluster '{name}'")
+    return r["key"]
+
+
+def run(node, name=None):
     if not shutil.which("scontrol"):
         sys.exit("[reporter] scontrol not found: run this where Slurm's client commands work")
-    urls = [u.rstrip("/") + "/api/declare" for u in node.split(",")]
-    cluster, me, seq, fails = cluster_name(), socket.gethostname(), 0, 0
+    nodes = [u.strip().rstrip("/") for u in node.split(",") if u.strip()]
+    urls = [u + "/api/declare" for u in nodes]
+    cluster, me, seq, fails = report_name(name), socket.gethostname(), 0, 0
     log(f"{VERSION}: cluster '{cluster}', reporting to {', '.join(urls)} every {POLL_S} s")
     while True:
         t0 = time.time()
@@ -175,12 +233,20 @@ def run(node):
         body = json.dumps({"reporter": f"slurm_reporter.py {VERSION}", "reporter_host": me, "cluster": cluster,
                            "seq": seq, "sent_at": round(time.time(), 3), "poll_s": POLL_S,
                            "jobs": jobs, "raw": raw, "error": err}).encode()
-        for url in urls:
+        for n, url in zip(nodes, urls):
             try:
-                post(url, body)
+                key = saved_key(n, cluster) or register(n, cluster)
+                post(url, body, key)
                 if fails:
                     log(f"reaching {url} again")
                 fails = 0
+            except HttpError as e:
+                fails += 1
+                if e.code == 401 and e.data.get("need_register"):   # the node doesn't know this name: register again
+                    set_key(n, cluster, None)
+                    log(f"{n}: node doesn't know cluster '{cluster}'; registering again")
+                elif fails <= 3 or fails % 60 == 0:
+                    log(f"send to {url} failed ({e}); will keep trying")
             except Exception as e:
                 fails += 1
                 if fails <= 3 or fails % 60 == 0:
@@ -221,7 +287,7 @@ chown -R munge:munge /etc/munge /var/lib/munge /var/log/munge /run/munge; chmod 
 pgrep -x munged > /dev/null || su -s /bin/sh munge -c munged
 GRES=""; [ "$NGPU" -gt 0 ] && GRES="Gres=gpu:$GTYPE:$NGPU"
 cat > /etc/slurm/slurm.conf <<CONF
-ClusterName=twc
+ClusterName=verify
 SlurmctldHost=$H
 SlurmUser=root
 AuthType=auth/munge
@@ -302,14 +368,23 @@ def install(a):
     try:
         n = len(read_jobs()[0])
     except Exception as e:
-        if not (a.install_slurm and Path("/etc/slurm/slurm.conf").exists() and "ClusterName=twc" in Path("/etc/slurm/slurm.conf").read_text()):
+        conf = Path("/etc/slurm/slurm.conf")
+        ours = conf.exists() and re.search(r"^ClusterName=(verify|twc)$", conf.read_text(), re.M)
+        # Set up our one-box Slurm when it's ours and not running (a box restart, an earlier failed setup), or when Slurm's
+        # commands are installed but nothing is configured (2026-12-06: RunPod's image ships scontrol with no slurm.conf).
+        if not (a.install_slurm and (ours or not conf.exists())):
             sys.exit(f"[reporter] scontrol can't read the job table here: {e}")
-        # our own one-box Slurm, installed but not running (a box restart, or an earlier failed setup): set it up again
-        log(f"the one-box Slurm isn't answering ({e}); setting it up again")
+        log(f"Slurm isn't answering here ({e.__class__.__name__}); setting up a one-box Slurm")
         offer_slurm(True)
         n = len(read_jobs()[0])
     HOME.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps({"node": a.node}, indent=2))
+    cfg = _cfg(); cfg.update(node=a.node, cluster=report_name(a.cluster)); _save(cfg)   # keeps any keys already here
+    for n in [u.strip() for u in a.node.split(",") if u.strip()]:
+        if not saved_key(n, cfg["cluster"]):
+            try:
+                register(n, cfg["cluster"])
+            except RuntimeError as e:
+                sys.exit(f"[reporter] {e}")
     me = HOME / "slurm_reporter.py"
     if Path(__file__).resolve() != me.resolve():
         shutil.copy(__file__, me)
@@ -384,9 +459,10 @@ def main():
     ap.add_argument("--node", default=os.environ.get("TWC_NODE") or cfg.get("node") or "http://localhost:8000")
     ap.add_argument("--via", default="auto", choices=["auto", "systemd", "supervisor", "loop"])
     ap.add_argument("--install-slurm", action="store_true", help="install: if Slurm is missing, set up a one-box Slurm without asking")
+    ap.add_argument("--cluster", default=cfg.get("cluster"), help="name to report under (default: <ClusterName>-<this host>)")
     a = ap.parse_args()
     if a.cmd == "run":
-        run(a.node)
+        run(a.node, a.cluster)
     elif a.cmd == "once":
         jobs, _ = read_jobs()
         print(json.dumps(jobs, indent=1))

@@ -5,10 +5,11 @@
 - GET /ivo         parked: redirects to /replay (the page is at ../parked-pages/ivo.html, not in the image)
 - GET /api/state   JSON that the parked /node page read
 - GET /api/ivo     JSON behind /ivo (+ node public key, so the IVO can verify)
-- POST /api/reset  clear history (demo convenience)
+- POST /api/reset  clear history (admin key only)
 
-The site is public: no login.
-State is in memory: a restart forgets everything.
+The site is public to read: no login. Every write needs a key (node/access.py, 2026-12-06): a box's own key for its
+telemetry and declarations, a paired browser's token for its recordings, the admin key for everything else.
+State is in memory, except recordings and keys, which live in TWC_DATA_DIR.
 """
 import asyncio
 import json
@@ -31,6 +32,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import signing as tc  # noqa: E402  (node/signing.py: keys, signatures, the env file)
 import rules  # noqa: E402
+import access  # noqa: E402  (who may write: box keys, paired browsers, the admin key)
 
 tc.load_env_file(str(HERE.parent / ".env"))
 
@@ -328,7 +330,9 @@ def api_ivo():
 
 
 @app.post("/api/reset")
-def api_reset():
+def api_reset(request: Request):
+    if not is_admin(request):
+        return deny(403, "admin key needed")
     S.reset_all()
     return {"ok": True}
 
@@ -426,6 +430,8 @@ async def api_hello(request: Request):
     collector.py sends it again whenever the node says it doesn't know the box (e.g. after a restart)."""
     d = json.loads(await request.body())
     host, now = str(d.get("host", "?")), time.time()
+    if (bad := box_auth(request, "box", host)):
+        return bad
     h, err = admit(host, now)
     if err:
         return JSONResponse({"ok": False, "error": err}, status_code=429)
@@ -446,6 +452,8 @@ async def api_collect(request: Request):
     raw = await request.body()
     d = json.loads(raw)
     now = time.time()
+    if (bad := box_auth(request, "box", str(d.get("host", "?")))):
+        return bad
     h, err = admit(str(d.get("host", "?")), now)
     if err:
         return JSONResponse({"ok": False, "error": err}, status_code=429)
@@ -469,6 +477,97 @@ async def api_collect(request: Request):
     return {"ok": True, "need_hello": h["hello"] is None}   # e.g. the node restarted: please introduce yourself again
 
 
+# ---------------------------------------------------------------- who may write (node/access.py)
+
+
+def deny(code, msg, **extra):
+    return JSONResponse({"ok": False, "error": msg, **extra}, status_code=code)
+
+
+def is_admin(request):
+    return ACC.is_admin(access.bearer(request)) or ACC.is_admin(request.headers.get("x-admin-key"))
+
+
+def box_auth(request, kind, name):
+    """None if the request may write as this box/cluster, else the error response to send back."""
+    if not access.valid_name(name):
+        return deny(400, f"bad {kind} name '{name[:70]}': letters, digits, '.', '_', '-', at most 64 characters")
+    if is_admin(request):
+        return None
+    st = ACC.check(kind, name, access.bearer(request))
+    if st == "unknown":   # e.g. an old collector (no key), or a node that lost its key file: register, then retry
+        return deny(401, f"'{name}' isn't registered on this node: run the {kind} installer again", need_register=True)
+    if st == "wrong":
+        return deny(403, f"'{name}' belongs to another {kind}: pick another name (--host / --cluster)")
+    return None
+
+
+def owner_auth(request, host):
+    """None if this browser (claim token), the box itself (its key) or the admin may control the box's recordings."""
+    if is_admin(request) or ACC.owns(host, request.headers.get("x-claim-token")) or ACC.check("box", host, access.bearer(request)) == "ok":
+        return None
+    return deny(403, f"only a browser paired with '{host}' can do that: run `python3 ~/.twc-collector/collector.py link` on the box and open the link it prints")
+
+
+@app.middleware("http")
+async def write_limits(request: Request, call_next):
+    """Every POST: a size cap and a per-address rate limit."""
+    if request.method == "POST":
+        if int(request.headers.get("content-length") or 0) > access.MAX_BODY:
+            return deny(413, "request too large")
+        if not ACC.allow_write(access.client_ip(request)):
+            return deny(429, "too many requests from this address; slow down")
+    return await call_next(request)
+
+
+@app.post("/api/boxes/register")
+async def api_register(request: Request):
+    """A box (kind 'box') or a Slurm cluster (kind 'cluster') claims a name and gets the key it writes with, plus a
+    one-time pairing code for the browser that will control its recordings."""
+    d = await request.json()
+    kind, name = str(d.get("kind") or "box"), str(d.get("name") or d.get("host") or "")
+    if kind not in ("box", "cluster"):
+        return deny(400, "kind must be box or cluster")
+    if not access.valid_name(name):
+        return deny(400, f"bad name '{name[:70]}': letters, digits, '.', '_', '-', at most 64 characters")
+    if not ACC.allow_register(access.client_ip(request)):
+        return deny(429, "too many new names from this address; try again in an hour")
+    key, code = ACC.register(kind, name)
+    if not key:
+        return deny(409, f"the name '{name}' is already taken on this node", suggest=ACC.suggest(kind, name))
+    live_event("registered", name, f"new {kind} registered")
+    return {"ok": True, "kind": kind, "name": name, "key": key, "claim": code}
+
+
+@app.post("/api/boxes/link")
+async def api_link(request: Request):
+    """A fresh pairing code for a box, asked for by the box itself (collector.py link)."""
+    host = str((await request.json()).get("host") or "")
+    if (bad := box_auth(request, "box", host)):
+        return bad
+    return {"ok": True, "host": host, "claim": ACC.new_code("box", host)}
+
+
+@app.post("/api/claim")
+async def api_claim(request: Request):
+    """The Replay page swaps a pairing code (from ?claim=) for a token it keeps in the browser."""
+    host, token = ACC.claim((await request.json()).get("code") or "")
+    if not token:
+        return deny(404, "that pairing link is unknown, used already or expired: run collector.py link on the box for a new one")
+    return {"ok": True, "host": host, "token": token}
+
+
+def expire_recordings():
+    cutoff = time.time() - REC_KEEP_DAYS * 86400
+    for m in rec_meta_all():
+        if m.get("started", cutoff) < cutoff:
+            for f in REC_DIR.glob(f"{m['id']}.*"):
+                f.unlink()
+
+
+_EXPIRED_AT = [0.0]
+
+
 # ---------------------------------------------------------------- recordings of connected boxes
 # The Replay page's "External box" rows (his design, 2026-11-21): a connected box can be watched live, or a stretch of
 # it recorded and replayed beside the built-in recordings. A recording is every row the box sent while it was on,
@@ -476,6 +575,8 @@ async def api_collect(request: Request):
 # Kept on disk in TWC_DATA_DIR (a Fly volume, if one is mounted; otherwise lost when the machine restarts).
 DATA_DIR = Path(os.environ.get("TWC_DATA_DIR", HERE.parent / ".data"))
 REC_DIR = DATA_DIR / "recordings"
+REC_KEEP_DAYS = 30            # recordings made on the page are deleted after this long (2026-12-06), so orphans don't pile up
+ACC = access.from_env(DATA_DIR)   # keys and pairing tokens, kept beside the recordings
 REC_MAX_ROWS = 8 * 10 * 3600   # one 8-GPU box for an hour at 10 Hz; recording stops growing after that
 RECORDING = {}                 # host -> {"id", "name", "started", "rows": [collector rows]}
 REC_SCALE = {"power": 1, "tensor": 10, "hbm_bw": 10, "nvlink": 1000, "pcie_tx": 1000, "net_tx": 1000}   # as make_replay_data.py
@@ -528,6 +629,8 @@ def rec_convert(rows):
 def api_boxes():
     """The connected boxes and every saved recording, for the page's External box rows."""
     now = time.time()
+    if now - _EXPIRED_AT[0] > 3600:
+        _EXPIRED_AT[0] = now; expire_recordings()
     boxes = []
     for host, h in LIVE.items():
         if now - h["last_seen"] > EXPIRE_SILENT_S:
@@ -555,6 +658,8 @@ def api_box_rows(host: str, since: float = 0.0):
 async def api_rec_start(request: Request):
     d = await request.json()
     host = str(d.get("host", ""))
+    if (bad := owner_auth(request, host)):
+        return bad
     if host not in LIVE:
         return JSONResponse({"error": "that box isn't connected"}, status_code=404)
     if host in RECORDING:
@@ -567,6 +672,8 @@ async def api_rec_start(request: Request):
 async def api_rec_stop(request: Request):
     d = await request.json()
     host = str(d.get("host", ""))
+    if (bad := owner_auth(request, host)):
+        return bad
     rec = RECORDING.pop(host, None)
     if not rec:
         return JSONResponse({"error": "not recording"}, status_code=404)
@@ -604,15 +711,19 @@ async def api_rec_rename(rid: str, request: Request):
     f = rec_path(rid, ".meta.json")
     if not f:
         return JSONResponse({"error": "no such recording"}, status_code=404)
+    if (bad := owner_auth(request, json.loads(f.read_text()).get("host", ""))):
+        return bad
     meta = json.loads(f.read_text()); meta["name"] = str((await request.json()).get("name") or "").strip()[:80] or meta["name"]
     f.write_text(json.dumps(meta))
     return {"ok": True, "recording": meta}
 
 
 @app.post("/api/recordings/{rid}/delete")
-def api_rec_delete(rid: str):
-    if not rec_path(rid, ".meta.json"):
+def api_rec_delete(rid: str, request: Request):
+    if not (f := rec_path(rid, ".meta.json")):
         return JSONResponse({"error": "no such recording"}, status_code=404)
+    if (bad := owner_auth(request, json.loads(f.read_text()).get("host", ""))):
+        return bad
     for sfx in (".json", ".hz10.json", ".meta.json", ".judged-none.json", ".judged-inference.json", ".judged-pretraining.json"):
         if (f := rec_path(rid, sfx)):
             f.unlink()
@@ -633,6 +744,8 @@ async def api_declare(request: Request):
     d = json.loads(await request.body())
     now = time.time()
     cluster = str(d.get("cluster") or "slurm")
+    if (bad := box_auth(request, "cluster", cluster)):
+        return bad
     c = SLURM.setdefault(cluster, {"jobs": {}, "seq": 0, "missed": 0, "reports": 0, "first_report_at": now})
     seq = int(d.get("seq") or 0)
     if c["seq"] and seq > c["seq"] + 1:
