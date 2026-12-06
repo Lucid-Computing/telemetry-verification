@@ -25,9 +25,9 @@
   /* tighter page: a narrower column (so more margin left and right) and less space between things */
   /* The left edge sits where the site's 1080 px column starts, so the top bar does not shift between tabs. The main
      column keeps the width it had beside a 292 px diagram (772 px); the diagram column is 340 px, so the page runs
-     48 px further right than other tabs, hanging into the right margin (and up to 20 px into the page's own padding
+     104 px further right than other tabs (was 48 until 2026-12-06: the GPU choice made a Side by side row wrap its slider), hanging into the right margin (and up to 20 px into the page's own padding
      on a narrow window, before the main column gives anything up). */
-  body > #app { max-width: 1128px !important; margin-left: max(0px, calc((100% - 1080px) / 2)) !important; margin-right: -20px !important; }
+  body > #app { max-width: 1184px !important; margin-left: max(0px, calc((100% - 1080px) / 2)) !important; margin-right: -20px !important; }
   .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .head h1 { margin: 0; }
   .grow { flex: 1; }
