@@ -930,7 +930,7 @@ function steps() {
        <p><button class="btn primary" data-act="addlive">Show it side by side</button></p>`
     : `<b><span class="pulse"></span>Listening for your box…</b><p>It appears here by itself once the collector starts.</p>`;
   return `<div class="steps">
-    <div class="step"><span class="n">1</span><div><b>Rent an 8× H200, B200 or B300 box</b><p>The only GPUs tested so far. Allow about an hour the first time; mostly downloads.</p></div></div>
+    <div class="step"><span class="n">1</span><div><b>Rent an 8× H200, B200 or B300 box</b><p>H100 also works, for training only. Allow about an hour the first time; mostly downloads.</p></div></div>
     <div class="step"><span class="n">2</span><div><b>Run this on the box</b><pre>curl -fsS ${location.origin}/setup.py -o /tmp/setup.py &amp;&amp; python3 /tmp/setup.py --node ${location.origin}</pre>
       <p><a href="/byog">Bring your own GPUs</a> · code: ${ghA("box/setup.py")} · ${ghA("box/collector.py")}</p></div></div>
     <div class="step"><span class="n">3</span><div>${s3}</div></div></div>`;
