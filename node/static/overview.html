@@ -46,6 +46,9 @@
   .essay ul ul { margin-top: 4px; color: var(--ink2); }
   figure { margin: 8px 0; background: #fff; border: 1px solid var(--ring); border-radius: 8px; padding: 12px; }
   figure img { display: block; width: 100%; height: auto; }
+  /* a screenshot of the Replay graphs (Draft 5, 2026-12-06): same card as the diagrams; a thin edge keeps the shot's page grey from bleeding into it */
+  figure.shot img { border: 1px solid var(--ring); border-radius: 6px; }
+  figcaption { margin-top: 8px; text-align: center; font-size: 14px; font-style: italic; color: var(--ink2); }
   /* the draft's own placeholders, kept visible on purpose */
   .todo { background: #fff2c4; color: #6b5200; border-radius: 3px; padding: 0 3px; font-size: .92em; }
   sup.fn { font-size: .72em; line-height: 0; } sup.fn a { text-decoration: none; padding: 0 1px; }
@@ -58,12 +61,14 @@
 <body>
 <script src="/static/nav.js"></script>
 <!-- Text: Atharva's Google Doc "[Shared] A Prototype of Telemetry-based Compute Verification", tab "Draft 5"
-     (copy-edited Nov 28, 2026; synced 2026-11-28), placed verbatim up to and including the thank-yous, footnotes included.
+     (copy-edited Nov 28, 2026; synced 2026-12-06), placed verbatim up to and including the thank-yous, footnotes included.
      The doc is canonical: edit it there and re-sync. Changes from the doc: the doc's date/author chips become the byline;
      the Debug-page field link points to collector.py on GitHub (the Debug page went 2026-11-27); "graph" and "Slurm logs"
      link inside this site (/replay, /replay#check), where the doc's [link] placeholders used to be; Fly.io links to fly.io;
      the summary is set italic by the .tldr style rather than per-run italics.
-     The two diagrams are the same drawings as the doc's, from the sharper Nov 7 PDF export.
+     The two diagrams are the same drawings as the doc's, from the sharper Nov 7 PDF export. The telemetry screenshot
+     (added 2026-12-06) is the doc's image, top 6 px cropped (a stray line) and scaled to 1440 px; the doc's typo
+     "workloadscs" is kept as "workloads".
      Earlier versions: git history (Draft 4 synced 2026-11-22), Nov 7 draft at ../../parked-pages/overview-v0/. -->
 <main class="essay">
   <!-- Header: variant "A · Paper" (his pick, 2026-11-17; mock in ../../mock-ups/overview-top-variants.html), with
@@ -79,26 +84,28 @@
   </header>
 
   <div class="tldr">
-  <p>Telemetry-based verification is a hardware-light, quickly deployable approach to compute verification for <a href="https://www.pacingthefrontier.com/">Pacing the Frontier</a>. This is a proof of concept; it needs more work before it can be deployed in production.</p>
+  <p>Telemetry-based verification is a hardware-light, quickly deployable approach to compute verification for <a href="https://www.pacingthefrontier.com/">Pacing the Frontier</a>. This is a proof of concept; it needs more work before it can be deployed.</p>
   <p>There are two uncertainties to scaling up this prototype:</p>
     <ul>
       <li>Can you trust reported telemetry to be unmodified?</li>
       <li>How adversarially robust is this classifier with real workloads?</li>
     </ul>
-  <p>Lucid Computing is working on both of these. <a href="mailto:atharva@lucidcomputing.ai">Reach out</a> if you want to learn more.</p>
+  <p>I am working on both of these. <a href="mailto:atharva@lucidcomputing.ai">Reach out</a> if you want to learn more.</p>
   </div>
 
   <h2>What is Telemetry-based Compute Verification?</h2>
   <p>Telemetry-based verification uses live GPU telemetry to verify whether a cluster’s active workloads comply with pre-agreed rules.</p>
   <p>Telemetry is GPU metadata.<sup class="fn"><a id="fnref1" href="#fn1">1</a></sup> For example, power utilization, HBM bandwidth, network data over NVLink, etc. Different workloads have different telemetry patterns; we can use these patterns to understand properties of the workloads.</p>
   <p>For example, inference is typically conducted in pods of O(100) GPUs. This means there’s a lot of communication within a single pod, but very little across pod boundaries. Alternatively, pre-training involves highly frequent gradient updates and frequent checkpointing. These manifest as periodic power dips that are synchronous across many GPUs.</p>
+  <figure class="shot"><img src="/static/overview/fig-telemetry.png" width="1440" height="553" alt="Replay demo graphs of power, HBM bandwidth used and NVLink traffic over ten minutes: the pre-training node holds about 700 W with synchronous drops to idle; the inference node varies between about 100 and 450 W.">
+    <figcaption>Telemetry from pre-training &amp; inference on an 8× H200 node</figcaption></figure>
 
   <h2>Relation to Previous Work</h2>
   <p>Rahman and Gargiulo have both done early work on using telemetry to classify workloads. <a href="https://arxiv.org/abs/2606.19262">Rahman and Tajdari</a> used NVML telemetry to classify training, inference, and other ML workloads, across 9 GPU types. <a href="https://arxiv.org/abs/2609.00309">Gargiulo and Kulp</a> installed a physical probe to measure high-frequency power data, and used that to classify workloads on an H200 GPU.</p>
   <p>I also use NVML telemetry like Rahman, assuming its integrity can be guaranteed. If this is not possible, then verification would either require physical sensors – like Gargiulo’s power probes, or network taps – or non-telemetry approaches, <a href="https://attestable.com">such as inference verification</a>.</p>
-  <p>This prototype takes steps to productionize telemetry-based verification. Doing so surfaces new constraints that change what a verification solution looks like. For example, it’s easy to classify whether a single GPU is doing training or inference. In a real datacenter, though, a classifier receives telemetry from O(100k) GPUs. There, the hard part is partitioning the raw data so that a classifier can run at all.</p>
+  <p>This prototype takes steps to scale up telemetry-based verification. Doing so surfaces new constraints that change what a verification solution looks like. For example, it’s easy to classify whether a single GPU is doing training or inference. In a real datacenter, though, a classifier receives telemetry from O(100k) GPUs. There, the hard part is partitioning the raw data so that a classifier can run at all.</p>
   <p>Hence, this approach focuses on <b>consistency checking, not classification</b>. Consistency checking requires the Prover to declare information about the workloads beforehand, and the Verifier only detects deviations from these declarations. Anomaly detection over structured input is easier than unstructured multi-class classification.</p>
-  <p>Further, this approach <b>does not yet account for adversarial workloads</b>. Red-teaming is most useful once the Blue team’s strategy is fixed. However, the Blue-team strategy for verification is currently ill-defined. This demo doesn’t present an optimal blue-team strategy – for example, because it’s only tested on single-node workloads, or because it only distinguishes between pre-training and inference, and no other workloads yet. Lucid is planning to develop robust blue-team approaches to telemetry-based verification in coming weeks, that can be meaningfully red-teamed.</p>
+  <p>Further, this approach <b>does not yet account for adversarial workloads</b>. Red-teaming is most useful once the Blue team’s strategy is fixed. However, the Blue-team strategy for verification is currently ill-defined. This demo doesn’t present an optimal blue-team strategy – for example, because it’s only tested on single-node workloads, or because it only distinguishes between pre-training and inference, and no other workloads yet. I am planning to develop robust blue-team approaches to telemetry-based verification in coming weeks, that can be meaningfully red-teamed.</p>
 
   <h2>Verification Architecture</h2>
   <figure><img src="/static/overview/fig-architecture.png" alt="Inside the prover (neocloud or lab), GPUs send evidence (signed telemetry) to a verification node, which sends reported information to the verification organization (government, Averi, etc.)."></figure>
