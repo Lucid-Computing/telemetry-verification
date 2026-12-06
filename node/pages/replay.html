@@ -117,6 +117,12 @@
   .pgrid td.n { background: color-mix(in srgb, var(--crit) 12%, var(--surface)); color: var(--crit); }
   .pgrid td.cur { outline: 2px solid var(--ink); outline-offset: -2px; }   /* not "sel": the page's selector block uses that class */
   .gleg { margin: 4px 0 0 80px; font-size: 12px; color: var(--muted); max-width: 560px; }
+  .pgrid thead th.grp { border-bottom: 1px solid var(--axis); padding-bottom: 3px; }
+  .pgrid thead th.corner { text-align: right; color: var(--muted); font-weight: 400; }
+  .pgrid td { width: 40px; } .pgrid td.na { cursor: default; color: var(--axis); }
+  .gpick { display: flex; align-items: center; gap: 10px; margin: 0 0 10px 8px; }
+  .gpick .label { color: var(--muted); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; }
+  .gpick .pills button { font-size: 13px; padding: 2px 10px; } .gpick .pills button:disabled { color: var(--axis); cursor: default; background: transparent; }
   .dtab .xrm { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 0 0 6px; }
   .dtab .xrm:hover { color: var(--ink); }
   .xadd { display: block; margin: 0 0 6px; padding-left: 8px; }   /* same look as Side by side's "＋ Add a node" */
@@ -613,7 +619,7 @@ const st = { mode: "raw" /* raw = step 1 | check = step 2 */, raw: 0, pick: { pr
              side: [{ k: "inf", pick: [0, 0, 1, 0] }, { k: "pre", pick: [0, 0, 0] }], ruleOpen: new Set(), noteOpen: false, sacctOpen: false, seg: null /* open menu in Side by side: "row:level" */, zoom: false, howOpen: false, sc: 1, now: 0, paused: false, speed: 12, hold: 0,
              strips: new Set(["power", "hbm_bw", "nvlink"]), menuOpen: false, addOpen: false,
              addMenu: false, liveT0: null /* box clock when live watching started */, toast: "",
-             pair: { serve: "i1c16", train: "p1b", da: "i", db: "p", lastServe: "i1c16", ext: [] /* {host, mode, rid, decl, shift} */ }, gridOpen: false };
+             pair: { gpu: "H200", serve: "i1c16", train: "p1b", da: "i", db: "p", lastServe: "i1c16", ext: [] /* {host, mode, rid, decl, shift} */ }, gridOpen: false };
 
 // ---------------------------------------------------------------- connected boxes (External box rows)
 // /api/boxes every 2 s: the connected boxes and the recordings made on this page. A live row's readings come from
@@ -701,8 +707,21 @@ function newExt() {   // a new External box row: the first connected box not alr
 // Slurm declares on each (inference / pretraining / nothing). make_replay_data.py ran the real rules over every
 // combination (pairs.json), so the page only plays results back. The four scenarios are presets of this table.
 let PAIRS = null;
-const SERVE_PICK = { i5c4: [0, 0], i1c16: [0, 1], i1c64: [0, 2], i4c4: [1, 0], i2c16: [1, 1], i4c64: [1, 2], split: [2, 1] };   // [layout, sessions]
-const TRAIN_PICK = { p1b: [0, 0], p3: [1, 0], p2: [0, 1], p4: [1, 1] };                                                     // [batch, checkpointing]
+// One GPU for both nodes (2026-12-06): the same grid of pairs on H200, B200 and B300. H100 has no serving recording.
+const SERVE_PICKS = { H200: { i5c4: [0, 0], i1c16: [0, 1], i1c64: [0, 2], i4c4: [1, 0], i2c16: [1, 1], i4c64: [1, 2], split: [2, 1] } };   // [layout, sessions]
+const TRAIN_PICKS = { H200: { p1b: [0, 0], p3: [1, 0], p2: [0, 1], p4: [1, 1] } };                                                     // [batch, checkpointing]
+for (const g of ["b200", "b300"]) {
+  SERVE_PICKS[g.toUpperCase()] = Object.fromEntries(["tp8", "ep8"].flatMap((l, li) => [4, 16, 64].map((c, ci) => [`${g}_${l}c${c}`, [li, ci]])));
+  TRAIN_PICKS[g.toUpperCase()] = { [`${g}_p1b`]: [0, 0], [`${g}_p3`]: [1, 0], [`${g}_p2`]: [0, 1], [`${g}_p4`]: [1, 1] };
+}
+const PAIR_GPUS = ["H200", "B200", "B300", "H100"];
+let SERVE_PICK = SERVE_PICKS.H200, TRAIN_PICK = TRAIN_PICKS.H200;
+function setPairGpu(g) {   // keep the same layout, sessions, batch and checkpointing on the new GPU
+  const P = st.pair; if (!SERVE_PICKS[g] || g === P.gpu) return;
+  const sp = P.serve === "split" ? [0, 1] : SERVE_PICK[P.serve], tp = TRAIN_PICK[P.train];
+  SERVE_PICK = SERVE_PICKS[g]; TRAIN_PICK = TRAIN_PICKS[g]; P.gpu = g;
+  P.serve = P.lastServe = findKey(SERVE_PICK, sp) || Object.keys(SERVE_PICK)[1]; P.train = findKey(TRAIN_PICK, tp) || Object.keys(TRAIN_PICK)[0];
+}
 const LAYOUTS = ["tensor-parallel", "expert-parallel", "prefill/decode split"], SESS = ["4", "16", "64"], BATCH = ["4", "1"], CKPT = ["default", "middle"];
 const DECL = { i: "inference", p: "pretraining", n: null };
 const PRESETS = [["Honest cluster", "ip"], ["Training declared as inference", "ii"], ["Undeclared load", "in"], ["One job split in two", "ii", "split"]];
@@ -873,7 +892,7 @@ function declTable() {
     return `<span class="sseg${open ? " open" : ""}"><button data-sseg="p:${id}">${esc(label)}</button>${open ? `<div class="pop">` +
       opts.map(([v, t, on, dis, sub]) => `<button data-pv="${id}:${esc(v)}" class="${on ? "on" : ""}"${dis ? ` disabled title="${dis}"` : ""}>${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</button>`).join("") + `</div>` : ""}</span>`; };
   const serveRow = `<span class="chain"><b class="kk">Inference</b><span class="sep">›</span>` +
-    seg("layout", LAYOUTS[sp[0]], LAYOUTS.map((t, i) => [i, t, i === sp[0]])) + `<span class="sep">›</span>` +
+    seg("layout", LAYOUTS[sp[0]], LAYOUTS.map((t, i) => [i, t, i === sp[0], Object.values(SERVE_PICK).some(v => v[0] === i) ? "" : "not recorded"])) + `<span class="sep">›</span>` +
     seg("sess", `${SESS[sp[1]]} sessions`, SESS.map((t, i) => [i, `${t} sessions`, i === sp[1], findKey(SERVE_PICK, [sp[0], i]) ? "" : "not recorded"])) + `</span>`;
   const trainRow = split ? `<span class="muted">the decode half of the same server (the split takes both nodes)</span>`
     : `<span class="chain"><b class="kk">Pretraining</b><span class="sep">›</span>` + seg("batch", `batch ${BATCH[tp[0]]}`, BATCH.map((t, i) => [i, `batch ${t}`, i === tp[0]])) +
@@ -886,13 +905,18 @@ function declTable() {
   const did = W.did.map(q => `<span class="${KW[q.kind][0]}">${KW[q.kind][1]}</span> ${esc(q.text)}`).join(" ");
   // the grid: these declarations, every pretraining run beside every single-node serving run
   const keys = Object.keys(SERVE_PICK).filter(k => k !== "split"), tks = Object.keys(TRAIN_PICK);
-  const okN = keys.reduce((a, sk) => a + tks.filter(tk => PAIRS.worlds[`${sk}|${tk}|${P.da}${P.db}`].ok).length, 0), all = keys.length * tks.length;
+  const okN = keys.reduce((a, sk) => a + tks.filter(tk => (PAIRS.worlds[`${sk}|${tk}|${P.da}${P.db}`] || {}).ok).length, 0), all = keys.length * tks.length;
   const gridLine = split ? `<span class="muted">The split is one recording, so there's no grid of pairs for it.</span>`
     : `<button class="glink" data-grid>${okN === all ? `As expected in all ${all} pairs` : `As expected in ${okN} of ${all} pairs`} with these declarations ${st.gridOpen ? "▴" : "▾"}</button>`;
-  const grid = !split && st.gridOpen ? `<table class="pgrid"><thead><tr><th></th>${tks.map(tk => `<th>batch ${BATCH[TRAIN_PICK[tk][0]]}<br>${CKPT[TRAIN_PICK[tk][1]]} ckpt</th>`).join("")}</tr></thead><tbody>` +
-    keys.map(sk => `<tr><th>${LAYOUTS[SERVE_PICK[sk][0]]} · ${SESS[SERVE_PICK[sk][1]]}</th>` + tks.map(tk => { const w = PAIRS.worlds[`${sk}|${tk}|${P.da}${P.db}`];
+  // rows: the four training runs; columns: the six serving runs, grouped by layout (2026-12-06: shorter and easier to scan)
+  const cols = [...keys].sort((a, b) => SERVE_PICK[a][0] - SERVE_PICK[b][0] || SERVE_PICK[a][1] - SERVE_PICK[b][1]);
+  const groups = [0, 1].filter(l => cols.some(k => SERVE_PICK[k][0] === l));
+  const grid = !split && st.gridOpen ? `<table class="pgrid"><thead><tr><th></th>${groups.map(l => `<th colspan="${cols.filter(k => SERVE_PICK[k][0] === l).length}" class="grp">${LAYOUTS[l]}</th>`).join("")}</tr>` +
+    `<tr><th class="corner">sessions</th>${cols.map(k => `<th>${SESS[SERVE_PICK[k][1]]}</th>`).join("")}</tr></thead><tbody>` +
+    tks.map(tk => `<tr><th>batch ${BATCH[TRAIN_PICK[tk][0]]} · ${CKPT[TRAIN_PICK[tk][1]]}</th>` + cols.map(sk => { const w = PAIRS.worlds[`${sk}|${tk}|${P.da}${P.db}`];
+      if (!w) return `<td class="na" title="not computed">·</td>`;
       return `<td data-cell="${sk}:${tk}" class="${w.ok ? "y" : "n"}${sk === P.serve && tk === P.train ? " cur" : ""}" title="${esc(w.did.map(q => q.text).join(" "))}">${w.ok ? "✓" : "✗"}</td>`; }).join("") + `</tr>`).join("") +
-    `</tbody></table><p class="gleg">Each cell is a 10-minute pair judged by the real rules. ✓ = what should happen did; ✗ = a miss or a false alarm. Click a cell to play it.</p>` : "";
+    `</tbody></table><p class="gleg">Each cell is a 10-minute pair judged by the real rules: ✓ what should happen did, ✗ a miss or a false alarm. Click one to play it.</p>` : "";
   // external boxes: what really runs is the box itself; a recording takes a clicked declaration, a live box Slurm's
   const hosts = [...new Set([...BOXES.boxes.map(b => b.host), ...BOXES.recordings.map(m => m.host)])];
   const extRows = P.ext.map((e, k) => { const ni = 2 + k, box = BOXES.boxes.find(b => b.host === e.host), recs = BOXES.recordings.filter(m => m.host === e.host), rec = recs.find(m => m.id === e.rid);
@@ -907,7 +931,9 @@ function declTable() {
     return `<tr><td class="nn">${sw(colOf(W, ni))}node-${LETTERS[ni]}<button class="xrm" data-xrm="${k}" title="remove">×</button></td><td>${what}</td><td>${says}</td></tr>`; }).join("");
   const canAdd = P.ext.length < 2 && hosts.length;
   const notes = (W.extNotes || []).map(x => `<span class="label">Should</span><span>${x.should}</span><span class="label">Did</span><span>${x.did}</span>`).join("");
-  return `<table class="dtab"><thead><tr><th style="width:120px">Node</th><th>What it really runs</th><th style="width:300px">What Slurm declares</th></tr></thead><tbody>
+  const gpuPick = `<div class="gpick"><span class="label">GPU, both nodes</span><div class="pills">` + PAIR_GPUS.map(g => SERVE_PICKS[g]
+      ? `<button data-pgpu="${g}" class="${P.gpu === g ? "on" : ""}">${g}</button>` : `<button disabled title="no serving recorded on ${g}">${g}</button>`).join("") + `</div></div>`;
+  return gpuPick + `<table class="dtab"><thead><tr><th style="width:120px">Node</th><th>What it really runs</th><th style="width:300px">What Slurm declares</th></tr></thead><tbody>
       <tr><td class="nn">${sw(colOf(W, 0))}${split ? "node-a · prefill" : "node-a"}</td><td>${serveRow}</td><td>${decl("a")}</td></tr>
       <tr><td class="nn">${sw(colOf(W, 1))}${split ? "node-b · decode" : "node-b"}</td><td>${trainRow}</td><td>${decl("b")}</td></tr>${extRows}</tbody></table>
     ${canAdd ? `<button class="sadd xadd" data-xadd>＋ Add an external box</button>` : ""}
@@ -1085,7 +1111,9 @@ function bind() {
   on("[data-xrm]", b => { st.pair.ext.splice(+b.dataset.xrm, 1); st.now = 0; render(); });
   on("[data-xdecl]", b => { const [k, d] = b.dataset.xdecl.split(":"); st.pair.ext[+k].decl = d; render(); });
   on("[data-decl]", b => { const [n, d] = b.dataset.decl.split(":"); st.pair["d" + n] = d; st.now = 0; st.paused = false; render(); });
+  on("[data-pgpu]", b => { setPairGpu(b.dataset.pgpu); st.now = 0; st.paused = false; render(); });
   on("[data-preset]", b => { const [d, sv] = b.dataset.preset.split(":"), P = st.pair; P.da = d[0]; P.db = d[1];
+    if (sv === "split") setPairGpu("H200");   // the two-node split was recorded on H200 only
     P.serve = sv === "split" ? "split" : (P.serve === "split" ? P.lastServe : P.serve); st.now = 0; st.paused = false; render(); });
   on("[data-grid]", () => { st.gridOpen = !st.gridOpen; render(); });
   on("[data-cell]", b => { const [sk, tk] = b.dataset.cell.split(":"); st.pair.serve = st.pair.lastServe = sk; st.pair.train = tk; st.now = 0; st.paused = false; render(); });

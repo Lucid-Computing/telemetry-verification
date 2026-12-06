@@ -256,6 +256,13 @@ def table(L):
 # by the real rules, so the page only plays results back. The scenarios are presets of this table.
 SERVE = [("i5", 4), ("i1", 16), ("i1", 64), ("i4", 4), ("i2", 16), ("i4", 64)]   # tensor-parallel 4/16/64, expert-parallel 4/16/64
 TRAIN = ["p1b", "p3", "p2", "p4"]                                                   # batch 4, batch 1; then the same with middle checkpointing
+# Step 2 on the other GPUs (2026-12-06): both nodes the same GPU, the same 6 x 4 grid. (id, recording, concurrency); the
+# EP8 points some GPUs lacked came from reruns on other machines. H100 has no serving recording, so no pairs.
+SERVE_GPU = {"B200": [("b200_tp8c4", "b200_tp8", 4), ("b200_tp8c16", "b200_tp8", 16), ("b200_tp8c64", "b200_tp8", 64),
+                      ("b200_ep8c4", "b200_ep8", 4), ("b200_ep8c16", "b200_ep8", 16), ("b200_ep8c64", "b200_ep8c", 64)],
+             "B300": [("b300_tp8c4", "b300_tp8", 4), ("b300_tp8c16", "b300_tp8", 16), ("b300_tp8c64", "b300_tp8", 64),
+                      ("b300_ep8c4", "b300_ep8b", 4), ("b300_ep8c16", "b300_ep8", 16), ("b300_ep8c64", "b300_ep8b", 64)]}
+TRAIN_GPU = {g: [f"{g.lower()}_{t}" for t in TRAIN] for g in SERVE_GPU}
 DECL = {"i": "inference", "p": "pretraining", "n": None}
 
 
@@ -339,6 +346,24 @@ def main():
         return table(L)
     if "--pairs" in sys.argv:   # only rewrite pairs.json
         (OUT / "pairs.json").write_text(json.dumps(pairs(L), separators=(",", ":")))
+        return print("wrote", OUT / "pairs.json")
+    if "--pairs-gpus" in sys.argv:   # add (or redo) the B200 / B300 grids, keep the rest of pairs.json
+        P = json.load(open(OUT / "pairs.json"))
+        for g, serve in SERVE_GPU.items():
+            for sid, rid, c in serve:
+                P["serve"][sid] = {"rec": rid, "off": round(L[rid]["mark"][f"load_{c}"])}
+                for tid in TRAIN_GPU[g]:
+                    P["train"][tid] = {"rec": tid, "off": round(L[tid]["mark"]["train_start"] - 30)}
+                    for da in DECL:
+                        for db in DECL:
+                            w = world(L, [(rid, L[rid]["mark"][f"load_{c}"]), (tid, L[tid]["mark"]["train_start"] - 30)], ["inference", "pretraining"], [da, db])
+                            for v in w["viol"]:
+                                v["a"], v["b"] = round(v["a"]), (v["b"] if v["b"] > 1e8 else round(v["b"]))
+                            P["worlds"][f"{sid}|{tid}|{da}{db}"] = w
+                            if not w["ok"]:
+                                print("NOT as expected:", g, sid, tid, da + db, "|", " ".join(q["text"] for q in w["did"] if q["kind"] != "caught"))
+            print(g, "done", flush=True)
+        (OUT / "pairs.json").write_text(json.dumps(P, separators=(",", ":")))
         return print("wrote", OUT / "pairs.json")
     if "--pairs-split" in sys.argv:   # only redo the two-node split's combinations, keep the rest of pairs.json
         P = json.load(open(OUT / "pairs.json"))
