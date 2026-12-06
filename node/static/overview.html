@@ -97,7 +97,7 @@
   <p>Telemetry-based verification uses live GPU telemetry to verify whether a cluster’s active workloads comply with pre-agreed rules.</p>
   <p>Telemetry is GPU metadata.<sup class="fn"><a id="fnref1" href="#fn1">1</a></sup> For example, power utilization, HBM bandwidth, network data over NVLink, etc. Different workloads have different telemetry patterns; we can use these patterns to understand properties of the workloads.</p>
   <p>For example, inference is typically conducted in pods of O(100) GPUs. This means there’s a lot of communication within a single pod, but very little across pod boundaries. Alternatively, pre-training involves highly frequent gradient updates and frequent checkpointing. These manifest as periodic power dips that are synchronous across many GPUs.</p>
-  <figure class="shot"><img src="/static/overview/fig-telemetry.png" width="1440" height="553" alt="Replay demo graphs of power, HBM bandwidth used and NVLink traffic over ten minutes: the pre-training node holds about 700 W with synchronous drops to idle; the inference node varies between about 100 and 450 W.">
+  <figure class="shot"><img src="/static/overview/fig-telemetry.png" width="1440" height="553" alt="Power, HBM bandwidth and NVLink traffic for an inference node and a pre-training node. Pre-training holds near 700 W with synchronous drops to idle; inference varies.">
     <figcaption>Telemetry from pre-training &amp; inference on an 8× H200 node</figcaption></figure>
 
   <h2>Relation to Previous Work</h2>
