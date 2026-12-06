@@ -395,9 +395,11 @@ const DEC_PRE = [[1, "b200"], [2, "b300"], [3, "h100"]].flatMap(([g, k]) => [
 const TP_HOW = c => [["Server", `${VL}, one server, <code>--tensor-parallel-size 8</code>`], ["Load", AX(c)]];
 const EP_HOW = c => [["Server", `${VL}, <code>--data-parallel-size 8 --enable-expert-parallel</code> behind vllm-router`], ["Load", AX(c)]];
 const CONC_I = { 4: 0, 16: 1, 64: 2 };
-const DEC_SERVE = { b200: [1, { tp8: [4, 16, 64], ep8: [4, 16] }], b300: [2, { tp8: [4, 16, 64], ep8: [16] }] };
-const DEC_INF = Object.entries(DEC_SERVE).flatMap(([k, [g, lay]]) => Object.entries(lay).flatMap(([l, cs]) => cs.map(c =>
-    ({ pick: [0, l === "tp8" ? 0 : 1, CONC_I[c], g], nodes: [["node-a", `${k}_${l}`]], at: `load_${c}`, before: WARM_S, to: `load_end_${c}`, after: 0, how: (l === "tp8" ? TP_HOW : EP_HOW)(c) }))));
+// [recording, GPU index, layout, concurrencies]; the EP8 c64 (and B300 c4) points came from reruns on other machines (2026-12-06)
+const DEC_SERVE = [["b200_tp8", 1, "tp8", [4, 16, 64]], ["b200_ep8", 1, "ep8", [4, 16]], ["b200_ep8c", 1, "ep8", [64]],
+                   ["b300_tp8", 2, "tp8", [4, 16, 64]], ["b300_ep8", 2, "ep8", [16]], ["b300_ep8b", 2, "ep8", [64, 4]]];
+const DEC_INF = DEC_SERVE.flatMap(([rec, g, l, cs]) => cs.map(c =>
+    ({ pick: [0, l === "tp8" ? 0 : 1, CONC_I[c], g], nodes: [["node-a", rec]], at: `load_${c}`, before: WARM_S, to: `load_end_${c}`, after: 0, how: (l === "tp8" ? TP_HOW : EP_HOW)(c) })));
 const KINDS = {
   pre: { levers: [
       { label: "Batch per GPU", opts: ["4", "1"] },
@@ -430,7 +432,7 @@ const KINDS = {
       ...DEC_INF] },
 };
 // Hosts of rentals that had one node (2026-11-16, vast); the 2026-11-11 recordings came from a two-node rental.
-const ONE_NODE_RENTALS = new Set(["node-c", "node-e", "node-f", "node-g"]);   // public pseudonyms, as in the Hugging Face release
+const ONE_NODE_RENTALS = new Set(["node-c", "node-e", "node-f", "node-g", "node-h", "node-i"]);   // public pseudonyms, as in the Hugging Face release
 const RAW_NAMES = ["Pretraining", "Inference", "Side by side"], KIND = ["pre", "inf"];
 // Side by side: any recordings, one row each (st.side), up to SIDE_MAX nodes in all (the split takes two). Clips are
 // lined up to start together and the shortest sets the length. A pretraining clip starts 30 s before training does.

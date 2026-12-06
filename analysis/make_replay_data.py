@@ -36,7 +36,8 @@ SCALE = {"power": 1, "tensor": 10, "hbm_bw": 10, "nvlink": 1000, "pcie_tx": 1000
 PUBLIC_HOST = {"forge-vm-lame-camellia-opossum-0": "node-a", "forge-vm-lame-camellia-opossum-1": "node-b", "f7c934d6798b": "node-c",
                # 2026-12-05 rentals, as in the Hugging Face release (node-d, the first B200, isn't released)
                "5b7637ae5e16": "node-e", "4a737014e6a5": "node-f", "5a4b995d439c": "node-g",
-               **{n: n for n in ("node-a", "node-b", "node-c", "node-e", "node-f", "node-g")}}   # the public dataset already uses the pseudonyms
+               "2bbdc80693c9": "node-h", "0b244b4c981b": "node-i",   # 2026-12-06 reruns: RunPod B300 #2, vast B200 #3
+               **{n: n for n in ("node-a", "node-b", "node-c", "node-e", "node-f", "node-g", "node-h", "node-i")}}   # the public dataset already uses the pseudonyms
 
 RECS = {
     "p1b": "p1b-base-b4-20261111T1151Z",
@@ -60,6 +61,8 @@ RECS = {
     "b300_tp8": "b300-tp8-20261205T1206Z", "b300_ep8": "b300-ep8-20261205T1342Z",
     "h100_p2": "h100-p2-selective-b4-20261205T0952Z", "h100_p3": "h100-p3-base-b1-20261205T1020Z",
     "h100_p4": "h100-p4-selective-b1-20261205T0938Z",
+    # 2026-12-06: the EP8 points the December set lacked, each from another machine
+    "b300_ep8b": "b300b-ep8-20261206T0632Z", "b200_ep8c": "b200c-ep8-20261206T0636Z",
 }
 FINE_HZ = 10   # the rate of the last-minute strips: the counters' own polling rate
 AGENTX_FROM = {"i3p": "i3d"}

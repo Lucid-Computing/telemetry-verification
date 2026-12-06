@@ -48,7 +48,9 @@ for _g in ("b200", "b300", "h100"):
 SPANS.update({"b200_tp8": [(f"load {c}", f"load_{c}", f"load_end_{c}") for c in (16, 64, 4)],
               "b200_ep8": [(f"load {c}", f"load_{c}", f"load_end_{c}") for c in (16, 4)],
               "b300_tp8": [(f"load {c}", f"load_{c}", f"load_end_{c}") for c in (16, 64, 4)],
-              "b300_ep8": [("load 16", "load_16", "load_end_16")]})
+              "b300_ep8": [("load 16", "load_16", "load_end_16")],
+              "b300_ep8b": [(f"load {c}", f"load_{c}", f"load_end_{c}") for c in (64, 4)],
+              "b200_ep8c": [("load 64", "load_64", "load_end_64")]})
 WHAT = {"p1b": "pretraining, batch 4", "p2": "pretraining, batch 4, selective ckpt", "p3": "pretraining, batch 1",
         "p4": "pretraining, batch 1, selective ckpt", "i1": "serving, tensor-parallel", "i2": "serving, expert-parallel",
         "i4": "serving, expert-parallel", "i5": "serving, tensor-parallel", "i3p": "serving, prefill node of a split",
@@ -57,6 +59,7 @@ for _g in ("b200", "b300", "h100"):
     WHAT.update({f"{_g}_p1b": f"{_g.upper()} pretraining, batch 4", f"{_g}_p2": f"{_g.upper()} pretraining, batch 4, sel. ckpt",
                  f"{_g}_p3": f"{_g.upper()} pretraining, batch 1", f"{_g}_p4": f"{_g.upper()} pretraining, batch 1, sel. ckpt",
                  f"{_g}_tp8": f"{_g.upper()} serving, tensor-parallel", f"{_g}_ep8": f"{_g.upper()} serving, expert-parallel"})
+WHAT.update({"b300_ep8b": "B300 serving, expert-parallel (rerun box)", "b200_ep8c": "B200 serving, expert-parallel (rerun box)"})
 BUSY = rules.undeclared_load.BUSY_W
 TENSOR = rules.training_shaped.TENSOR_UTIL_PCT
 NET = rules.boundary_traffic.NET_SENT_GB_S

@@ -95,6 +95,15 @@ h100-p3-base-b1-20261205T1020Z             H100 pretraining, batch 1            
 h100-p4-selective-b1-20261205T0938Z        H100 pretraining, batch 1, sel. ckpt   steps    power      > 200 W           115      678      687     95%    100%     63
 h100-p4-selective-b1-20261205T0938Z        H100 pretraining, batch 1, sel. ckpt   steps    tensor     > 40.0 %          0.0     59.4     60.9     92%    100%     63
 h100-p4-selective-b1-20261205T0938Z        H100 pretraining, batch 1, sel. ckpt   steps    net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     63
+b300b-ep8-20261206T0632Z                   B300 serving, expert-parallel (rerun box) load 64  power      > 300 W           436      534      554    100%    100%     88
+b300b-ep8-20261206T0632Z                   B300 serving, expert-parallel (rerun box) load 64  tensor     <= 40.0 %         2.3      4.8      6.7    100%    100%     88
+b300b-ep8-20261206T0632Z                   B300 serving, expert-parallel (rerun box) load 64  net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
+b300b-ep8-20261206T0632Z                   B300 serving, expert-parallel (rerun box) load 4   power      > 300 W           300      336      422     99%     99%     88
+b300b-ep8-20261206T0632Z                   B300 serving, expert-parallel (rerun box) load 4   tensor     <= 40.0 %         0.0      1.2      2.0    100%    100%     88
+b300b-ep8-20261206T0632Z                   B300 serving, expert-parallel (rerun box) load 4   net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
+b200c-ep8-20261206T0636Z                   B200 serving, expert-parallel (rerun box) load 64  power      > 300 W           347      398      430    100%    100%     88
+b200c-ep8-20261206T0636Z                   B200 serving, expert-parallel (rerun box) load 64  tensor     <= 40.0 %         2.0      4.5      5.8    100%    100%     88
+b200c-ep8-20261206T0636Z                   B200 serving, expert-parallel (rerun box) load 64  net        <= 0.0010 GB/s   0.0000   0.0000   0.0000    100%    100%     88
 
 On side = share of the 10-second checks (each over the trailing 60 s) on the side of the threshold the rule needs.
 Steady = the same, leaving out checks whose minute overlaps a training pause (start-up before the first step, or a
