@@ -4,7 +4,7 @@ from each threshold.
     uv run python analysis/evaluate.py                    # downloads the needed files (~690 MB) from Hugging Face, then prints the table
     uv run python analysis/evaluate.py --runs DIR         # use a local copy of the dataset's runs/ folder instead
 
-Data: https://huggingface.co/datasets/Atharva-N/telemetry-verification (pinned by REVISION below).
+Data: https://huggingface.co/datasets/LucidComputing/telemetry-verification (pinned by REVISION below).
 Rules: ../node/rules/ (the same code the live demo runs; rules.md says them in plain words).
 
 For every recording, the measured stretch (training steps, or each load level) is judged every 10 s exactly as the
@@ -30,7 +30,7 @@ sys.path.insert(0, str(HERE))
 import make_replay_data as mrd   # noqa: E402  (loading and windowing shared with the demo's own data builder)
 from make_replay_data import rules   # noqa: E402
 
-REPO, REVISION = "Atharva-N/telemetry-verification", "e4357490a3ab69554eaaf16d2974a9b945d88607"   # the dataset with the December B200/B300/H100 runs and the 12-06 EP8 reruns; earlier pins: f667f79, 9ddc3d2 (2026-11-29); "main" for the latest
+REPO, REVISION = "LucidComputing/telemetry-verification", "e4357490a3ab69554eaaf16d2974a9b945d88607"   # the dataset with the December B200/B300/H100 runs and the 12-06 EP8 reruns; earlier pins: f667f79, 9ddc3d2 (2026-11-29); "main" for the latest
 NEED = ["runs/*/run.json", "runs/*/events.jsonl", "runs/*/gpu_power/*", "runs/*/gpu_state/*", "runs/*/extras/rdma.jsonl",
         "runs/*/train.log", "runs/*/agentx/*.log"]
 # the measured stretches: (label, start mark, end mark)

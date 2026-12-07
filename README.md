@@ -5,7 +5,7 @@
 [![Python 3.12 | 3.13](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)](pyproject.toml)
 [![uv](https://img.shields.io/badge/managed%20by-uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white)](https://docs.astral.sh/uv/)
 [![Live demo](https://img.shields.io/badge/demo-live-0B0B0B?style=for-the-badge)](https://telemetry-verification.fly.dev)
-[![Hugging Face dataset](https://img.shields.io/badge/Hugging%20Face-dataset-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/datasets/Atharva-N/telemetry-verification)
+[![Hugging Face dataset](https://img.shields.io/badge/Hugging%20Face-dataset-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/datasets/LucidComputing/telemetry-verification)
 
 A proof of concept for **telemetry-based compute verification**. It checks GPU telemetry alone (power, tensor-core utilisation, network traffic) to see whether what a cluster runs matches what its operator declared.
 
@@ -91,7 +91,7 @@ All but one ran on a single node. The exception is a prefill/decode split across
 
 ### Reproduce the margins
 
-The raw recordings are public on Hugging Face: [Atharva-N/telemetry-verification](https://huggingface.co/datasets/Atharva-N/telemetry-verification) (CC BY 4.0). One command downloads the files the rules need (~690 MB) and runs the same rule code as the demo over every recording:
+The raw recordings are public on Hugging Face: [LucidComputing/telemetry-verification](https://huggingface.co/datasets/LucidComputing/telemetry-verification) (CC BY 4.0). One command downloads the files the rules need (~690 MB) and runs the same rule code as the demo over every recording:
 
 ```bash
 uv run python analysis/evaluate.py
@@ -126,6 +126,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Report vulner
 
 ## License
 
-Code: [Apache-2.0](LICENSE). Data: the recordings on [Hugging Face](https://huggingface.co/datasets/Atharva-N/telemetry-verification) are CC BY 4.0.
+Code: [Apache-2.0](LICENSE). Data: the recordings on [Hugging Face](https://huggingface.co/datasets/LucidComputing/telemetry-verification) are CC BY 4.0.
 
 Led by [Lucid Computing](https://lucidcomputing.ai).

@@ -409,7 +409,7 @@ const RULES = [["undeclared_load", "Undeclared workloads", "undeclared workload"
 const RTITLE = Object.fromEntries(RULES.map(r => [r[0], r[1]])), RSHORT = Object.fromEntries(RULES.map(r => [r[0], r[2]]));
 // The code on GitHub, linked from the page so readers can check things for themselves (his ask, 2026-11-16)
 const GH = "https://github.com/Lucid-Computing/telemetry-verification/blob/main/";
-const HF = "https://huggingface.co/datasets/Atharva-N/telemetry-verification";   // the raw recordings, public (2026-11-28)
+const HF = "https://huggingface.co/datasets/LucidComputing/telemetry-verification";   // the raw recordings, public (2026-11-28)
 const ghA = (path, text) => `<a href="${GH}${path}" target="_blank" rel="noopener">${text || path.split("#")[0].split("/").pop()} ↗</a>`;
 
 // Step 1: which recording plays is chosen with levers. A cell is one recorded combination: pick = the option chosen
