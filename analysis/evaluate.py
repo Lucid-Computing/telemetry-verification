@@ -1,7 +1,7 @@
 """Reproduce the margins: run the demo's three rules over the public recordings and print how far each workload sits
 from each threshold.
 
-    uv run python analysis/evaluate.py                    # downloads the needed files (~230 MB) from Hugging Face, then prints the table
+    uv run python analysis/evaluate.py                    # downloads the needed files (~690 MB) from Hugging Face, then prints the table
     uv run python analysis/evaluate.py --runs DIR         # use a local copy of the dataset's runs/ folder instead
 
 Data: https://huggingface.co/datasets/Atharva-N/telemetry-verification (pinned by REVISION below).
@@ -11,7 +11,7 @@ For every recording, the measured stretch (training steps, or each load level) i
 demo does, with one job over all 8 GPUs declared inference, so every rule computes its number. Each row shows that
 number's spread over the stretch and how often it sat on the side of the threshold the rule needs:
 
-  power     60 s mean per GPU (lowest GPU).  Rule 1 needs a working GPU above the busy floor (200 W on H200).
+  power     60 s mean per GPU (lowest GPU).  Rule 1 needs a working GPU above the busy floor (200 W; 300 W on B200/B300).
   tensor    tensor-core busy %, 60 s median, averaged over the job's GPUs.  Rule 2 needs training above 40% and
             serving below it.
   net       GB/s the node sends to other nodes, 60 s mean.  Rule 3 needs single-node jobs at or below 0.001, and the

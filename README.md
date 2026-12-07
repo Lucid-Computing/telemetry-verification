@@ -75,14 +75,23 @@ The full spec is [`node/rules/rules.md`](node/rules/rules.md). It is detailed en
 
 ## What it was tested on
 
-Recordings from 8×H200 nodes on two rentals: two nodes on 2026-11-11 and one node on 2026-11-16.
+34 workloads on four types of 8-GPU Nvidia node, recorded from 2026-11-11 to 2026-12-06:
 
-- **Inference:** vLLM serving DeepSeek V4.1 Flash, driven by AgentX agentic traces. It covers tensor-parallel, expert-parallel and a prefill/decode split across the two nodes.
+| GPU | Pretraining | Inference |
+|---|---|---|
+| H100 | 3 | none |
+| H200 | 4 | 7 |
+| B200 | 4 | 6 |
+| B300 | 4 | 6 |
+
+All but one ran on a single node. The exception is a prefill/decode split across two H200 nodes.
+
+- **Inference:** vLLM serving DeepSeek V4.1 Flash, driven by AgentX agentic traces. It covers tensor-parallel and expert-parallel serving at 4, 16 and 64 concurrent sessions, and the split at 16.
 - **Pretraining:** TorchTitan on Llama 3 8B, with different batch sizes and activation-checkpointing settings.
 
 ### Reproduce the margins
 
-The raw recordings are public on Hugging Face: [Atharva-N/telemetry-verification](https://huggingface.co/datasets/Atharva-N/telemetry-verification) (CC BY 4.0). One command downloads the files the rules need (~230 MB) and runs the same rule code as the demo over every recording:
+The raw recordings are public on Hugging Face: [Atharva-N/telemetry-verification](https://huggingface.co/datasets/Atharva-N/telemetry-verification) (CC BY 4.0). One command downloads the files the rules need (~690 MB) and runs the same rule code as the demo over every recording:
 
 ```bash
 uv run python analysis/evaluate.py
@@ -90,16 +99,19 @@ uv run python analysis/evaluate.py
 
 It prints, for each recording and rule input, the spread of the 60-second values and the share of 10-second checks on the side of the threshold the rule needs. The results from the dataset as published are in [`analysis/results/margins.txt`](analysis/results/margins.txt). In short:
 
-- **Training vs serving (rule 2):** training kept tensor cores 58 to 78% busy (median), serving at most 14.5%, against a 40% threshold. Every check outside training's pauses (start-up before the first step, checkpoint saves) is on the right side; during those pauses training drops below 40%.
-- **Cross-node traffic (rule 3):** the prefill node of a split sent 0.013 to 0.24 GB/s; every single-node job sent at most 0.0002, against 0.001.
-- **Busy floor (rule 1):** every workload sat above 200 W, except serving at 4 concurrent sessions, which dipped under it in 5 to 17% of checks.
+- **Undeclared workloads (rule 1):** the script counts a check as caught only if every GPU is above the power floor (200 W, or 300 W on B200/B300), though the rule needs just one.
+  - Serving at 16 or 64 sessions was above it in at least 99% of checks, leaving out the split's mostly idle prefill node.
+  - Serving at 4 sessions is the weak spot: 83 to 95% of checks on H200, 52 to 91% on B200 and 72 to 99% on B300.
+  - Training was above it in every check outside its pauses (start-up and checkpoint saves), except in one B200 run (80%).
+- **Hidden training (rule 2):** training kept tensor cores 40 to 78% busy (median per run), serving at most 14.5%, against a 40% threshold. Training falls below 40% in its pauses. Outside them, every check was on the right side except on B200, where 70 to 95% were.
+- **Cross-partition traffic (rule 3):** the prefill node of the split sent 0.013 to 0.24 GB/s; every other node sent at most 0.0002, against 0.001.
 
 Two caveats. The thresholds were chosen by looking at these same recordings, so there is no held-out test. And none of these workloads were trying to evade the rules.
 
 ## Limits
 
 - **Telemetry is unsigned.** The design assumes the GPU signs telemetry on-die, which current firmware doesn't support. Until then, the operator could spoof the telemetry.
-- **The rules are not red-teamed.** The thresholds are placeholders fit to a handful of runs.
+- **The rules are not red-teamed.** The thresholds are placeholders fit to the 34 workloads above.
 - **Multi-node is partly simulated.** Most composed scenarios line up recordings made at different times. `box/collector.py --split` can divide one box into pretend nodes (see [docs/SPLIT_CAVEATS.md](docs/SPLIT_CAVEATS.md)).
 - **Rule 3 needs two or more live boxes.** The collector (v0.5+) sends RDMA network counters, but the node only feeds them to rule 3 when at least two boxes stream.
 - **Node state lives in memory** on a single machine.
