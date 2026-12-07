@@ -5,6 +5,8 @@ Reading stays open to anyone. Writing needs one of three secrets:
   box key       Made by POST /api/boxes/register the first time a box (or a Slurm cluster) connects. The box keeps it in
                 its own config file and sends it with every write (Authorization: Bearer <key>). Only the key that
                 registered a name may post as that name, so nobody can pose as someone else's box.
+                A box joins a Slurm cluster by sending that cluster's key in its hello; only the cluster it joined can
+                declare its jobs (2026-12-07).
   claim token   Lets a browser control a box's recordings (start, stop, rename, delete). Got by opening the one-time
                 pairing link the collector prints (/replay?claim=<code>) or by running `collector.py link` again.
   admin key     ADMIN_KEY in the environment (a Fly secret). Can do everything, including /api/reset.
@@ -87,7 +89,7 @@ class Access:
         rec = self.db["names"].get(f"{kind}:{name}")
         if not rec:
             return "unknown"
-        return "ok" if key and secrets.compare_digest(_h(key), rec["hash"]) else "wrong"
+        return "ok" if isinstance(key, str) and key and secrets.compare_digest(_h(key), rec["hash"]) else "wrong"
 
     # ------------------------------------------------------------ pairing browsers (claim codes -> tokens)
     def _new_code(self, k):

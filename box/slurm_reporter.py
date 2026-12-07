@@ -17,6 +17,7 @@ Read-only: it never changes anything in Slurm. Python 3 standard library only.
     python3 slurm_reporter.py run --node https://telemetry-verification.fly.dev
     python3 slurm_reporter.py install --node https://telemetry-verification.fly.dev
     python3 slurm_reporter.py status | uninstall
+    python3 slurm_reporter.py join        # how to put the cluster's other GPU boxes in it (this machine's joins by itself)
     python3 slurm_reporter.py once        # parse the job table and print it; sends nothing
 
 No Slurm on this machine? `install` offers to set up a one-box Slurm for testing (prototyping only:
@@ -41,7 +42,8 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "v0.3"     # v0.2: install offers a one-box Slurm when there is none; v0.3: write key per cluster name (2026-12-06)
+VERSION = "v0.4"     # v0.2: install offers a one-box Slurm when there is none; v0.3: write key per cluster name (2026-12-06);
+                     # v0.4: boxes join a cluster with its key (2026-12-07)
 POLL_S = 5
 HOME = Path(os.environ.get("TWC_REPORTER_DIR", Path.home() / ".twc-slurm-reporter"))
 CONFIG = HOME / "config.json"
@@ -220,7 +222,10 @@ def run(node, name=None):
         sys.exit("[reporter] scontrol not found: run this where Slurm's client commands work")
     nodes = [u.strip().rstrip("/") for u in node.split(",") if u.strip()]
     urls = [u + "/api/declare" for u in nodes]
-    cluster, me, seq, fails = report_name(name), socket.gethostname(), 0, 0
+    cluster, me, seq, fails, left_out = report_name(name), socket.gethostname(), 0, 0, {}
+    cfg = _cfg()
+    if cfg.get("cluster") != cluster:          # run without install: this machine's collector looks the name up here
+        cfg["cluster"] = cluster; _save(cfg)
     log(f"{VERSION}: cluster '{cluster}', reporting to {', '.join(urls)} every {POLL_S} s")
     while True:
         t0 = time.time()
@@ -236,7 +241,11 @@ def run(node, name=None):
         for n, url in zip(nodes, urls):
             try:
                 key = saved_key(n, cluster) or register(n, cluster)
-                post(url, body, key)
+                out = post(url, body, key).get("not_joined") or []
+                if out != left_out.get(n, []):
+                    left_out[n] = out
+                    log(f"{n}: every node with a job has joined" if not out else f"{n}: ignoring jobs on {', '.join(out)}: no collector there "
+                        f"has joined cluster '{cluster}'. `python3 {HOME / 'slurm_reporter.py'} join` says how")
                 if fails:
                     log(f"reaching {url} again")
                 fails = 0
@@ -455,7 +464,7 @@ def status():
 def main():
     cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     ap = argparse.ArgumentParser(description="Slurm -> Telemetry Verification node reporter (see the top of this file)")
-    ap.add_argument("cmd", nargs="?", default="run", choices=["run", "once", "install", "uninstall", "status"])
+    ap.add_argument("cmd", nargs="?", default="run", choices=["run", "once", "install", "uninstall", "status", "join"])
     ap.add_argument("--node", default=os.environ.get("TWC_NODE") or cfg.get("node") or "http://localhost:8000")
     ap.add_argument("--via", default="auto", choices=["auto", "systemd", "supervisor", "loop"])
     ap.add_argument("--install-slurm", action="store_true", help="install: if Slurm is missing, set up a one-box Slurm without asking")
@@ -470,6 +479,11 @@ def main():
         install(a)
     elif a.cmd == "uninstall":
         uninstall()
+    elif a.cmd == "join":
+        for n in [u.strip() for u in a.node.split(",") if u.strip()]:
+            key = saved_key(n, a.cluster) if a.cluster else None
+            print(f"{n}: run this on each GPU box of cluster '{a.cluster}' (the key lets a machine report as the cluster: keep it private):\n"
+                  f"  python3 ~/.twc-collector/collector.py install --cluster {a.cluster}:{key}" if key else f"{n}: not registered yet (run install first)")
     else:
         status()
 

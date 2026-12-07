@@ -47,6 +47,10 @@ the collector registers its name with the node (POST /api/boxes/register) and ke
 hands back a one-time pairing link: open it in a browser to record this box from the Replay page.
 `python3 collector.py link` prints a fresh link. To carry a box's identity over to a new machine, install with --key.
 
+Slurm (v0.7, 2026-12-07): the node only believes declarations about this box from the cluster it is in. The collector
+proves which one with that cluster's key, sent in the hello. With slurm_reporter.py on this machine too, it finds the key
+by itself; on a cluster's other boxes, install with --cluster (`slurm_reporter.py join` prints the command).
+
 v0 deliberately leaves out signatures, nonces and prover identity. This is the plain "telemetry pipe" with a write key
 on top.
 """
@@ -72,8 +76,9 @@ try:
 except ImportError:     # `install` can fix this; `run` will say so
     N = None
 
-VERSION = "v0.6"     # v0.2: says hello (box info) before its first batch; v0.3: --split; v0.4: minor number in hello;
-                     # v0.5: what the box sends over its RDMA network ports (net_tx_gb_s); v0.6: write keys + pairing links
+VERSION = "v0.7"     # v0.2: says hello (box info) before its first batch; v0.3: --split; v0.4: minor number in hello;
+                     # v0.5: what the box sends over its RDMA network ports (net_tx_gb_s); v0.6: write keys + pairing links;
+                     # v0.7: which Slurm cluster this box is in
 STARTED_AT = time.time()
 FAST_HZ = 10        # power readings per second, per GPU
 SLOW_EVERY = 10     # read the slow fields every 10th fast tick (= 1 Hz)
@@ -83,6 +88,7 @@ MAX_PARTS = 4       # --split: at most this many pretend nodes per box
 
 HOME = Path(os.environ.get("TWC_COLLECTOR_DIR", Path.home() / ".twc-collector"))
 CONFIG = HOME / "config.json"
+REPORTER_CONFIG = Path(os.environ.get("TWC_REPORTER_DIR", Path.home() / ".twc-slurm-reporter")) / "config.json"
 LOG = HOME / "collector.log"
 NAME = "twc-collector"
 SYSTEMD_UNIT = Path(f"/etc/systemd/system/{NAME}.service")
@@ -329,6 +335,24 @@ def key_for(node, host):
     return saved_key(node, host) or register(node, host)
 
 
+def other_keys(node, host):
+    """Keys for this box's other names on this node. A hello carries them so that after `split`, the node can drop the old
+    entry at once: it won't take a stranger's word that one box replaces another."""
+    return {h: k for h, k in load_cfg().get("keys", {}).get(node.rstrip("/"), {}).items() if h != host}
+
+
+def my_cluster(node):
+    """(name, key) of the Slurm cluster this box is in, or None: --cluster if given, else the reporter's on this machine."""
+    given = load_cfg().get("cluster")
+    if given:
+        return tuple(given.split(":", 1))
+    try:
+        cfg = json.loads(REPORTER_CONFIG.read_text())
+        return cfg["cluster"], cfg["keys"][node.rstrip("/")][cfg["cluster"]]
+    except (OSError, ValueError, KeyError):   # no reporter here, or it hasn't registered with this node
+        return None
+
+
 def auth(key):
     return {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
 
@@ -339,6 +363,7 @@ def sender(node, host, gpus, info, batch, lock):
     headers = None   # set once this box has its key for this node (registering first if needed)
     hello_v = None   # which version of box_info this node has acknowledged (None = say hello first)
     sent, failing, next_t = 0, 0, time.monotonic()
+    cluster, look_t = None, 0
     while True:
         next_t += SEND_EVERY_S               # fixed schedule: network time doesn't stretch the 1 s cycle
         time.sleep(max(0, next_t - time.monotonic()))
@@ -352,11 +377,19 @@ def sender(node, host, gpus, info, batch, lock):
                 continue
             if headers is None:
                 headers = auth(key_for(node, host))
+            if time.monotonic() >= look_t:   # the reporter is often installed after the collector: say hello again when it is
+                look_t, was, cluster = time.monotonic() + 5, cluster, my_cluster(node)
+                if cluster != was:
+                    hello_v = None
             if me.get("_v") is not None and hello_v != me["_v"]:   # introduce ourselves before any samples
                 try:
                     hello = {k: v for k, v in me.items() if k != "_v"}
-                    post(node.rstrip("/") + "/api/hello", json.dumps({"host": host, **hello}).encode(), headers)
-                    log(f"{node}: said hello ({len(hello['gpus'])} GPU(s), driver {hello.get('driver')})")
+                    extra = {"replaces": other_keys(node, host), **(dict(zip(("cluster", "cluster_key"), cluster)) if cluster else {})}
+                    r = post(node.rstrip("/") + "/api/hello", json.dumps({"host": host, **hello, **extra}).encode(), headers)
+                    log(f"{node}: said hello ({len(hello['gpus'])} GPU(s), driver {hello.get('driver')})"
+                        + (f", in Slurm cluster '{cluster[0]}'" if cluster and r.get("cluster") else ""))
+                    if cluster and not r.get("cluster"):
+                        log(f"{node}: didn't accept the key for Slurm cluster '{cluster[0]}', so nothing here counts as declared")
                 except HttpError as e:
                     if e.code != 404:
                         raise
@@ -547,6 +580,10 @@ def crontab_lines():
 
 
 def install(a):
+    if a.cluster in ("", "none"):
+        a.cluster = None
+    if a.cluster and not all(a.cluster.partition(":")[::2]):
+        raise ValueError("--cluster takes NAME:KEY; `slurm_reporter.py join` on the Slurm machine prints it")
     HOME.mkdir(parents=True, exist_ok=True)
     py = python_with_nvml()
     if sh(py, "-c", "import pynvml; pynvml.nvmlInit()").returncode != 0:
@@ -556,7 +593,7 @@ def install(a):
         a.split = ask_split(n) if a.split == "ask" else check_split(a.split, n)
     with _CFG_LOCK:   # keep any keys this box already has
         cfg = load_cfg()
-        cfg.update(node=a.node, host=a.host, split=a.split)
+        cfg.update(node=a.node, host=a.host, split=a.split, cluster=a.cluster)
         save_cfg(cfg)
     nodes = [n.strip() for n in a.node.split(",") if n.strip()]
     hosts = [p["host"] for p in split_parts(a.host, a.split)]
@@ -701,6 +738,8 @@ def main():
                     help="install only: force a keep-alive method")
     ap.add_argument("--key", help="install only: reuse the key a previous box had under this name (printed nowhere else: "
                     "find it in that box's ~/.twc-collector/config.json)")
+    ap.add_argument("--cluster", metavar="NAME:KEY", default=cfg.get("cluster"), help="install only: the Slurm cluster this box is in, "
+                    "if slurm_reporter.py runs on another machine (its `join` prints this). 'none' to leave it")
     ap.add_argument("--split", help="prototyping: report this one box as several nodes, e.g. 4+4 or 2+2+4 "
                     "(install: 'ask' prompts). install without --split turns splitting off")
     a = ap.parse_args()

@@ -13,7 +13,7 @@ Every comparison is strict: "over 200 W" means greater than 200. All thresholds 
 
 ## Shared steps
 
-Run every 10 s.
+Run every 10 s, separately for each Slurm cluster: its jobs, and the boxes that have joined it. A box in no cluster is judged by itself, with no jobs.
 
 **Inputs**
 

@@ -375,7 +375,12 @@ def box_label(h):
 
 def uuids(h):
     gs = (h.get("hello") or {}).get("gpus")
-    return {g["uuid"] for g in gs if isinstance(g, dict) and g.get("uuid")} if isinstance(gs, list) else set()
+    return {g["uuid"] for g in gs if isinstance(g, dict) and isinstance(g.get("uuid"), str)} if isinstance(gs, list) else set()
+
+
+def gpu_names(d):
+    """A box's {GPU index: model name}, as it sent it, minus anything that isn't one: a bad entry would break everyone's pages."""
+    return {str(int(k)): v[:80] for k, v in d.items() if str(k).isdecimal() and isinstance(v, str)} if isinstance(d, dict) else {}
 
 
 def double_counted(host):
@@ -392,15 +397,16 @@ def machine(host, h):
     return sp.get("physical_host") or hello.get("hostname") or host
 
 
-def retire_replaced(host):
+def retire_replaced(host, keys):
     """`collector.py split 4+4` (or back to one) re-registers the same box under new names. The old entries
     cover the same GPUs on the same machine, so drop them at once: the page should not show a box twice, and
-    this is not the 'GPU counted twice' case, which is two different machines claiming one GPU."""
+    this is not the 'GPU counted twice' case, which is two different machines claiming one GPU.
+    The hello must carry the old name's key (2026-12-07): anyone can claim a hostname and a UUID."""
     me = LIVE.get(host)
     if not me:
         return
     for other in list(double_counted(host)):
-        if machine(other, LIVE[other]) == machine(host, me):
+        if machine(other, LIVE[other]) == machine(host, me) and ACC.check("box", other, keys.get(other)) == "ok":
             live_event("replaced", other, f"this box now reports as '{host}'; old entry dropped")
             LIVE.pop(other)
 
@@ -422,7 +428,7 @@ def admit(host, now):
         LIVE.pop(gone)
     slot = min(set(range(MAX_BOXES)) - {x["slot"] for x in LIVE.values()})
     LIVE[host] = {"slot": slot, "gpus": {}, "rows": {}, "batches": 0, "recv": deque(maxlen=600),
-                  "last_seen": now, "hello": None}
+                  "last_seen": now, "hello": None, "cluster": None}
     return LIVE[host], None
 
 
@@ -437,16 +443,20 @@ async def api_hello(request: Request):
     h, err = admit(host, now)
     if err:
         return JSONResponse({"ok": False, "error": err}, status_code=429)
+    # The Slurm cluster this box is in, proved with that cluster's key (2026-12-07). Only that cluster's declarations count
+    # for this box. Keys are taken out of the hello before it is kept.
+    cluster, cluster_key, replaces = (d.pop(k, None) for k in ("cluster", "cluster_key", "replaces"))
+    h["cluster"] = cluster if ACC.check("cluster", cluster, cluster_key) == "ok" else None
     ip = request.headers.get("fly-client-ip") or (request.client.host if request.client else None)
     h["hello"] = {**d, "received_at": now, "from_ip": ip}
     if isinstance(d.get("gpus"), list):
-        h["gpus"] = {str(g.get("index", i)): g.get("name") for i, g in enumerate(d["gpus"])}
+        h["gpus"] = gpu_names({g.get("index", i): g.get("name") for i, g in enumerate(d["gpus"]) if isinstance(g, dict)})
     bits = [box_label(h)] + [f"{k} {d[k]}" for k in ("driver", "cuda") if d.get(k)] + ([d["collector"]] if d.get("collector") else [])
     live_event("hello", host, " · ".join(bits), info=h["hello"])
-    retire_replaced(host)
+    retire_replaced(host, replaces if isinstance(replaces, dict) else {})
     for other, n in double_counted(host).items():
         live_event("conflict", host, f"{n} GPU(s) also reported by '{other}' (same UUID): counted twice")
-    return {"ok": True, "slot": h["slot"]}
+    return {"ok": True, "slot": h["slot"], "cluster": h["cluster"]}
 
 
 @app.post("/api/collect")
@@ -459,11 +469,11 @@ async def api_collect(request: Request):
     h, err = admit(str(d.get("host", "?")), now)
     if err:
         return JSONResponse({"ok": False, "error": err}, status_code=429)
-    h["gpus"], h["last_seen"] = d.get("gpus", {}), now
+    h["gpus"], h["last_seen"] = gpu_names(d.get("gpus")), now
     h["batches"] += 1
-    # drop anything that isn't a finite number (NaN/inf would break every JSON response later)
-    samples = [{k: v for k, v in r.items() if not (isinstance(v, float) and not math.isfinite(v))}
-               for r in d.get("samples", []) if isinstance(r, dict) and "t" in r and "gpu" in r]
+    # drop anything that isn't a finite number (NaN/inf or text would break every JSON response later)
+    samples = [{k: v for k, v in r.items() if v is None or isinstance(v, (int, float)) and math.isfinite(v)} for r in d.get("samples", []) if isinstance(r, dict)]
+    samples = [r for r in samples if r.get("t") is not None and r.get("gpu") is not None]
     newest = max((r["t"] for r in samples), default=now)
     # ingest bookkeeping for the debug page: arrival time, size, how far behind the box's clock we are
     h["recv"].append((now, len(raw), len(samples), now - newest))
@@ -784,14 +794,19 @@ async def api_declare(request: Request):
                 j["gone_at"] = now
             elif now - j["gone_at"] > SLURM_KEEP_S:
                 c["jobs"].pop(jid)
-    return {"ok": True, "jobs": len(seen)}
+    # nodes with jobs but no connected box in this cluster: the reporter logs them, so a missed join isn't silent
+    joined = {machine(host, h) for host, h in list(LIVE.items()) if h.get("cluster") == cluster}
+    nodes = {str(a.get("node")) for jid in seen for a in c["jobs"][jid].get("gpus") or [] if isinstance(a, dict)}
+    return {"ok": True, "jobs": len(seen), "not_joined": sorted(nodes - joined)}
 
 
-def gpu_lookup():
-    """(slurm node name, gres index) -> the streaming GPU it is. Slurm counts GPUs by /dev/nvidiaN (the
-    'minor number'); collector.py v0.4+ reports each GPU's minor, older ones only their NVML index."""
+def gpu_lookup(cluster):
+    """(slurm node name, gres index) -> the streaming GPU it is, among the boxes in this cluster. Slurm counts GPUs by
+    /dev/nvidiaN (the 'minor number'); collector.py v0.4+ reports each GPU's minor, older ones only their NVML index."""
     out = {}
-    for host, h in LIVE.items():
+    for host, h in list(LIVE.items()):
+        if h.get("cluster") != cluster:
+            continue
         hello = h.get("hello") or {}
         sp = hello.get("split") if isinstance(hello.get("split"), dict) else {}
         machine = sp.get("physical_host") or hello.get("hostname") or host
@@ -807,7 +822,7 @@ def gpu_lookup():
 
 # ---------------------------------------------------------------- rules on live data
 # Every RULES_EVERY_S the node runs the rules (node/rules/) on the trailing 60 s of every GPU that is streaming,
-# against the Slurm declarations that overlap that window. GPU names = "<host>:<local gpu>".
+# against its own cluster's Slurm declarations that overlap that window. GPU names = "<host>:<local gpu>".
 # A running job with no declared type covers nothing, so its load counts as undeclared.
 # Hits are merged into violation intervals (rule + subject, start/end) for the Replay page.
 RULES_EVERY_S = 10
@@ -830,41 +845,63 @@ def live_job_gpus(j, look):
             if (m := look.get((a.get("node"), i)))]
 
 
+def streaming_power(h, now):
+    """The box's GPUs that are streaming now: gpu -> [(time, watts)]."""
+    out = {}
+    for g, q in list(h["rows"].items()):
+        pts = [(r["t"], r["power_w"]) for r in list(q) if r.get("power_w") is not None]
+        if pts and now - pts[-1][0] < FRESH_S + 5:          # box clocks can trail the node by a few s
+            out[g] = pts
+    return out
+
+
 def evaluate_live():
-    now, look = time.time(), gpu_lookup()
+    """One evaluation per Slurm cluster, over the boxes in it; a box in no cluster is judged by itself: {group: evaluation}.
+    Apart (2026-12-07), because the node is open to anyone: the rules only use moments when every GPU has a reading, so
+    judged together one box with gaps or a wrong clock would hold up everyone's checks, and every one-box Slurm has a job 1."""
+    now, groups = time.time(), {}
+    for host, h in list(LIVE.items()):
+        if (power := streaming_power(h, now)):
+            groups.setdefault(h.get("cluster") or f"box:{host}", {})[host] = (h, power)   # a cluster's name can't hold a ':'
+    several = sum(map(len, groups.values())) > 1
+    evs = {}
+    for name, boxes in groups.items():
+        try:
+            evs[name] = evaluate_group(name, boxes, several, now)
+        except Exception as e:                             # one group's bad data mustn't stop the others' checks
+            live_event("rule", name, f"rule evaluation failed: {e!r}")
+            evs[name] = {"status": "warming_up", "hits": []}
+    return evs
+
+
+def evaluate_group(cluster, boxes, several, now):
     buffers, newest, models = {}, [], {}
     readings = {"pcie_sent": {}, "tensor_util": {}}   # the once-a-second counters the rules read
-    for host, h in LIVE.items():
-        for g, q in h["rows"].items():
-            pts = [(r["t"], r["power_w"]) for r in q if r.get("power_w") is not None]
-            if pts and now - pts[-1][0] < FRESH_S + 5:      # box clocks can trail the node by a few s
-                buffers[f"{host}:{g}"] = pts
-                models[f"{host}:{g}"] = h["gpus"].get(str(g))
-                for name, field in (("pcie_sent", "pcie_tx_gb_s"), ("tensor_util", "tensor_util_pct")):
-                    readings[name][f"{host}:{g}"] = [(r["t"], r[field]) for r in q if r.get(field) is not None]
-                newest.append(pts[-1][0])
-                net = [(r["t"], r["net_tx_gb_s"]) for r in q if r.get("net_tx_gb_s") is not None]
-                if net:   # collector v0.5+: what the box sends over its RDMA ports, one value for the box
-                    readings.setdefault("net_sent", {})[host] = net
-    if not buffers:
-        return None
-    # Rule 3's network test only means something with more than one box: on one box, traffic on those ports is
-    # storage or downloads, not one job talking to another (his call, 2026-11-21).
-    if len({k.rsplit(":", 1)[0] for k in buffers}) < 2:
-        readings.pop("net_sent", None)
+    for host, (h, power) in boxes.items():
+        for g, pts in power.items():
+            q = list(h["rows"][g])
+            buffers[f"{host}:{g}"] = pts
+            models[f"{host}:{g}"] = h["gpus"].get(str(g))
+            for name, field in (("pcie_sent", "pcie_tx_gb_s"), ("tensor_util", "tensor_util_pct")):
+                readings[name][f"{host}:{g}"] = [(r["t"], r[field]) for r in q if r.get(field) is not None]
+            newest.append(pts[-1][0])
+            net = [(r["t"], r["net_tx_gb_s"]) for r in q if r.get("net_tx_gb_s") is not None]
+            if net and several:
+                # collector v0.5+: what the box sends over its RDMA ports, one value for the box. Rule 3's network test
+                # only means something with more than one box: on one box, traffic on those ports is storage or
+                # downloads, not one job talking to another (his call, 2026-11-21).
+                readings.setdefault("net_sent", {})[host] = net
     t_end = min(newest)                                    # every GPU has data up to here
-    decls, undeclared_jobs = [], {}
-    for c in SLURM.values():
-        for j in c["jobs"].values():
-            if not job_running_at(j, t_end, rules.WINDOW_S):
-                continue
-            keys = live_job_gpus(j, look)
-            if j.get("declared"):
-                decls.append({"job_id": j["id"], "type": j["declared"], "gpus": keys})
-            else:
-                undeclared_jobs.update({k: j["id"] for k in keys})
-    gpus = sorted(buffers)
-    ev = rules.evaluate(buffers, decls, gpus, t_end, readings, models)
+    decls, undeclared_jobs, look = [], {}, gpu_lookup(cluster)
+    for j in list(SLURM.get(cluster, {"jobs": {}})["jobs"].values()):
+        if not job_running_at(j, t_end, rules.WINDOW_S):
+            continue
+        keys = live_job_gpus(j, look)
+        if j.get("declared"):
+            decls.append({"job_id": j["id"], "type": j["declared"], "gpus": keys})
+        else:
+            undeclared_jobs.update({k: j["id"] for k in keys})
+    ev = rules.evaluate(buffers, decls, sorted(buffers), t_end, readings, models)
     hits = []
     for hit in ev["hits"]:
         if hit["rule"] == "undeclared_load":      # one GPU; the page groups these by box
@@ -873,32 +910,32 @@ def evaluate_live():
         elif hit["rule"] == "training_shaped":    # one job
             hit = {**hit, "job": hit["jobs"][0]}
         hits.append(hit)                          # boundary_traffic: hit["jobs"] is already the pair
-    jobs_gpus = {d["job_id"]: d["gpus"] for d in decls}
-    return {"t": t_end, "evaluated_at": now, "status": ev["status"], "hits": hits, "gpus": gpus,
+    return {"t": t_end, "evaluated_at": now, "status": ev["status"], "hits": hits, "gpus": sorted(buffers),
             "declarations": [{k: d[k] for k in ("job_id", "type")} | {"n_gpus": len(d["gpus"])} for d in decls],
-            "features": ev.get("features", {}), "jobs_gpus": jobs_gpus}
+            "features": ev.get("features", {}), "jobs_gpus": {d["job_id"]: d["gpus"] for d in decls}}
 
 
-def track_violations(ev):
-    """Merge this evaluation's hits into open intervals; close the ones that stopped."""
+def track_violations(evs):
+    """Merge every group's hits into open intervals; close the ones that stopped. A group still warming up keeps its own."""
     op, seen = LIVE_RULES["open"], set()
-    for hit in ev["hits"]:
+    for group, ev, hit in [(g, ev, hit) for g, ev in evs.items() for hit in ev["hits"]]:
         if hit["rule"] == "undeclared_load":
-            key, gpus, jobs = ("undeclared_load", hit["host"]), [hit["gpu"]], [hit["job"]] if hit.get("job") else []
+            key, gpus, jobs = ("undeclared_load", hit["host"], group), [hit["gpu"]], [hit["job"]] if hit.get("job") else []
         elif hit["rule"] == "training_shaped":
-            key, gpus, jobs = ("training_shaped", hit["job"]), ev["jobs_gpus"].get(hit["job"], []), [hit["job"]]
+            key, gpus, jobs = ("training_shaped", hit["job"], group), ev["jobs_gpus"].get(hit["job"], []), [hit["job"]]
         else:
-            key, gpus, jobs = ("boundary_traffic", "~".join(hit["jobs"])), [], hit["jobs"]
+            key, gpus, jobs = ("boundary_traffic", "~".join(hit["jobs"]), group), [], hit["jobs"]
         seen.add(key)
         v = op.get(key)
         if v is None:
-            v = op[key] = {"rule": key[0], "subject": key[1], "start": ev["t"] - RULES_EVERY_S, "gpus": [], "jobs": [],
+            v = op[key] = {"rule": key[0], "subject": key[1], "group": group, "start": ev["t"] - RULES_EVERY_S, "gpus": [], "jobs": [],
                            "details": []}
             live_event("rule", key[1], f"{key[0]} broken: {hit['detail']}")
         v["end"], v["last_detail"] = ev["t"], hit["detail"]
         v["gpus"] = sorted(set(v["gpus"]) | set(gpus))
         v["jobs"] = sorted(set(v["jobs"]) | set(jobs))
-    for key in [k for k in op if k not in seen]:
+    warming = {g for g, ev in evs.items() if ev["status"] == "warming_up"}
+    for key in [k for k in op if k not in seen and k[2] not in warming]:
         v = op.pop(key)
         LIVE_RULES["closed"].append(v)
         live_event("rule", key[1], f"{key[0]} holding again (broken {v['end'] - v['start']:.0f} s)")
@@ -908,15 +945,9 @@ async def rules_loop():
     while True:
         await asyncio.sleep(RULES_EVERY_S)
         try:
-            ev = await asyncio.to_thread(evaluate_live)
-            if ev is None:
-                LIVE_RULES["last"] = None
-                for key in list(LIVE_RULES["open"]):           # no telemetry: nothing can stay "broken"
-                    LIVE_RULES["closed"].append(LIVE_RULES["open"].pop(key))
-                continue
-            LIVE_RULES["last"] = ev
-            if ev["status"] != "warming_up":
-                track_violations(ev)
+            evs = await asyncio.to_thread(evaluate_live)
+            LIVE_RULES["last"] = evs
+            track_violations(evs)                               # no telemetry: no groups, so nothing can stay "broken"
         except Exception as e:                                  # never let one bad evaluation stop the loop
             live_event("rule", "node", f"rule evaluation failed: {e!r}")
 
@@ -932,13 +963,14 @@ async def start_rules_loop():
 # does for the built-in recordings, and cached next to it.
 @app.get("/api/boxes/judged")
 def api_box_judged(host: str):
-    look, jobs, mine_c = gpu_lookup(), [], []
-    for name, c in SLURM.items():
-        for j in c["jobs"].values():
+    cluster = LIVE.get(host, {}).get("cluster")
+    c = SLURM.get(cluster) if cluster else None   # only the cluster this box is in (2026-12-07)
+    jobs = []
+    if c:
+        look = gpu_lookup(cluster)
+        for j in list(c["jobs"].values()):
             gs = sorted({int(m["gpu"]) for a in j.get("gpus") or [] for i in a.get("idx") or []
                          if (m := look.get((a.get("node"), i))) and m["host"] == host and m.get("gpu") is not None})
-            if gs and name not in mine_c:
-                mine_c.append(name)
             if gs and j.get("start") is not None and not j.get("start_is_estimate"):
                 done = j.get("gone_at") or j.get("state") not in ("PENDING", "RUNNING", "COMPLETING", "SUSPENDED", "CONFIGURING")
                 jobs.append({"id": str(j["id"]), "name": j.get("name") or "", "declared": j.get("declared"), "gpus": gs,
@@ -946,16 +978,13 @@ def api_box_judged(host: str):
     viol = []
     for v in list(LIVE_RULES["closed"]) + list(LIVE_RULES["open"].values()):
         gs = sorted({int(g.rsplit(":", 1)[1]) for g in v["gpus"] if g.rsplit(":", 1)[0] == host})
-        mine = [x for x in v["jobs"] if any(j["id"] == str(x) for j in jobs)]
+        mine = [x for x in v["jobs"] if v["group"] == cluster and any(j["id"] == str(x) for j in jobs)]
         if gs or mine:
             viol.append({"rule": v["rule"], "start": v["start"], "end": None if v in LIVE_RULES["open"].values() else v["end"],
                          "gpus": gs, "jobs": [str(x) for x in mine], "detail": v.get("last_detail", "")})
-    # The scheduler's own text for the page's "Slurm table as reported": the cluster(s) with a job on this box, else
-    # the only cluster reporting (one-box Slurm before its first job). Several unrelated clusters and none on it: none.
-    names = mine_c or (list(SLURM) if len(SLURM) == 1 else [])
-    sched = [{"cluster": n, "raw": SLURM[n].get("raw", ""), "error": SLURM[n].get("error"),
-              "received_at": SLURM[n].get("received_at")} for n in names]
-    return {"now": time.time(), "slurm": bool(SLURM), "jobs": jobs, "violations": viol, "scheduler": sched}
+    # the scheduler's own text, for the page's "Slurm table as reported"
+    sched = [{"cluster": cluster, "raw": c.get("raw", ""), "error": c.get("error"), "received_at": c.get("received_at")}] if c else []
+    return {"now": time.time(), "slurm": bool(c), "jobs": jobs, "violations": viol, "scheduler": sched}
 
 
 def rec_judge(rid, decl):

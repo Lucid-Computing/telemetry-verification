@@ -21,7 +21,7 @@ Out of scope, because the README's Limits already state them:
 
 - Spoofed telemetry. Telemetry is unsigned in this prototype, so a box operator can send any numbers.
 - Workloads shaped to evade the thresholds. The rules have not been red-teamed; we still welcome these as ordinary issues, since they make the rules better.
-- The public demo's open write endpoints. The demo has no login by design, so anyone can post telemetry or declarations for any box name; state is in memory.
+- Made-up boxes on the public demo. It has no login by design, so anyone can register a box or cluster and post telemetry or declarations under that name. Getting past another name's key is in scope. Live state is in memory.
 - Third-party dependencies, which go to their own projects.
 
 This is research software. It has not been audited.
