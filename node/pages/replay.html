@@ -253,12 +253,6 @@
   .rnow .nd { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
   .rnow .v { font: 12.5px ui-monospace, Menlo, monospace; } .rnow .over { color: var(--crit); }
   .rnow .off { color: var(--muted); }
-  /* "Note on rules": light text under the Rules pane, closed by default */
-  details.rnote { margin: -4px 0 14px 12px; font-size: 12.5px; color: var(--muted); max-width: 640px; }
-  details.rnote summary { cursor: pointer; list-style: none; } details.rnote summary::-webkit-details-marker { display: none; }
-  details.rnote summary::after { content: " ▾"; font-size: 10px; } details.rnote[open] summary::after { content: " ▴"; }
-  details.rnote summary:hover { color: var(--ink2); }
-  details.rnote p { margin: 6px 0 0; line-height: 1.5; }
   .rgw { position: relative; margin-top: 10px; height: 80px; }
   svg.rg { display: block; width: 100%; height: 68px; overflow: visible; }
   .rgl { position: absolute; font: 10px ui-monospace, Menlo, monospace; color: var(--muted); white-space: nowrap; line-height: 1; }
@@ -616,7 +610,7 @@ const colOf = (W, i) => colsOf(W)[i] || NONE;
 // ---------------------------------------------------------------- state
 // Settled so far: square panels, a Readings menu, and two steps (see the telemetry first, then check it).
 const st = { mode: "raw" /* raw = step 1 | check = step 2 */, raw: 0, pick: { pre: [0, 0, 0], inf: [0, 0, 1, 0] },
-             side: [{ k: "inf", pick: [0, 0, 1, 0] }, { k: "pre", pick: [0, 0, 0] }], ruleOpen: new Set(), noteOpen: false, sacctOpen: false, seg: null /* open menu in Side by side: "row:level" */, zoom: false, howOpen: false, sc: 1, now: 0, paused: false, speed: 12, hold: 0,
+             side: [{ k: "inf", pick: [0, 0, 1, 0] }, { k: "pre", pick: [0, 0, 0] }], ruleOpen: new Set(), sacctOpen: false, seg: null /* open menu in Side by side: "row:level" */, zoom: false, howOpen: false, sc: 1, now: 0, paused: false, speed: 12, hold: 0,
              strips: new Set(["power", "hbm_bw", "nvlink"]), menuOpen: false, addOpen: false,
              addMenu: false, liveT0: null /* box clock when live watching started */, toast: "",
              pair: { gpu: "H200", serve: "i1c16", train: "p1b", da: "i", db: "p", lastServe: "i1c16", ext: [] /* {host, mode, rid, decl, shift} */ }, gridOpen: false };
@@ -1039,14 +1033,12 @@ function render() {
       ${telePane()}
       ${cls(pane("Declared workloads", `<div class="tl${raw ? " nolink" : ""}" id="tl"></div>` + (raw ? "" : `<details class="sacct" id="sacct"${st.sacctOpen ? " open" : ""}><summary>Slurm table as reported <span class="sub" id="sacctsub"></span></summary><pre id="sacctpre"></pre></details>`), note))}
       ${cls(pane("Rules", `<div id="rules"></div>`, note))}
-      <details class="rnote"${st.noteOpen ? " open" : ""}><summary>Note on rules</summary><p>These simple thresholds told apart every workload I recorded, with wide margins. None of the workloads were trying to hide, so robustness is untested; but a wide margin is a good sign for a classifier that is robust enough in practice.</p></details>
     </div><aside class="side">${pane("What flows where", archSVG(W))}</aside></div>`;
   bind(); paint();
 }
 function bind() {
   const on = (sel, f, ev = "onclick") => document.querySelectorAll(sel).forEach(b => b[ev] = e => f(b, e));
   on("[data-lev]", b => pickLever(+b.dataset.lev, +b.dataset.i));
-  const rn = $("details.rnote"); if (rn) rn.ontoggle = () => { st.noteOpen = rn.open; };
   const sa = $("#sacct"); if (sa) sa.ontoggle = () => { st.sacctOpen = sa.open; };
   const rl = $("#rules"); if (rl) rl.onclick = e => { const r = e.target.closest("[data-rule]"); if (!r) return; const k = r.dataset.rule;
     st.ruleOpen.has(k) ? st.ruleOpen.delete(k) : st.ruleOpen.add(k); paint(); };
@@ -1202,8 +1194,9 @@ function paintTL(el, W, now) {
     el.addEventListener("mousemove", e => { const r = el.getBoundingClientRect(); el._m = { x: e.clientX - r.left, y: e.clientY - r.top }; showTip(el); });
     el.addEventListener("mouseleave", () => { el._m = null; showTip(el); });
   }
-  const g = geo(el, W, now, 150, 40), { Wd, L, R, d1, x } = g, LANE = 56, GAP = 22, SCL = laneScale(W), YMAX = SCL.max, xn = x(now);
-  const lanes = lanesOf(W), hits = [], mid = {};
+  const lanes = lanesOf(W), hits = [], mid = {}, longest = Math.max(0, ...lanes.map(q => `${q.nodeName} · GPU ${q.g[0]}–${q.g[1]}`.length));
+  // the left margin fits the longest lane name plus the axis label ("node-a · prefill · GPU 0–7" ran into "500 W")
+  const g = geo(el, W, now, Math.max(150, Math.min(260, 46 + 5.6 * longest)), 40), { Wd, L, R, d1, x } = g, LANE = 56, GAP = 22, SCL = laneScale(W), YMAX = SCL.max, xn = x(now);
   if (W.raw) {   // nothing declared in this recording: empty axes, no moving line, no "now" marker
     let yy = 14, q = "";
     for (const ln of lanes) { const yk = yy + LANE - SCL.grid / YMAX * LANE;
