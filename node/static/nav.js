@@ -20,6 +20,9 @@
     .topnav a { color: var(--ink2); text-decoration: none; padding: 5px 10px; border-radius: 6px; }
     .topnav a:hover { background: var(--grid); }
     .topnav a.on { color: var(--ink); background: var(--grid); font-weight: 600; }
+    /* phones: all three tabs fit beside the name (html:root:root outranks the site theme) */
+    @media (max-width: 480px) { html:root:root .topnav { padding: 0 16px; } html:root:root .topnav .brand { font-size: 13px; margin-right: 6px; }
+      html:root:root .topnav a { padding: 0 6px; letter-spacing: 0; font-size: 10.5px; } html:root:root .topnav a::before { display: none; } }
   `;
   document.head.appendChild(style);
   const nav = document.createElement("nav");

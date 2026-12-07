@@ -40,3 +40,35 @@ def test_box_streams_and_records(client, register):
     assert body["s"]["power"][0][0] >= 500
     assert client.post(f"/api/recordings/{rec['id']}/delete", headers=owner).json()["ok"]
     assert client.get(f"/api/recordings/{rec['id']}").status_code == 404
+
+
+def test_static_uses_the_ready_made_gzip_copy(client, tmp_path):
+    # the image holds <file>.json.gz beside the Replay data, so a crowd doesn't make the node compress it over and over
+    import gzip
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from node.app import SiteStatic
+    (tmp_path / "replay-data").mkdir()
+    (tmp_path / "replay-data" / "a.json").write_text('{"x": "from the plain file"}')
+    (tmp_path / "replay-data" / "a.json.gz").write_bytes(gzip.compress(b'{"x": "from the gz copy"}'))
+    (tmp_path / "replay-data" / "b.json").write_text('{"x": 2}')
+    site = FastAPI()
+    site.mount("/static", SiteStatic(directory=tmp_path))
+    c = TestClient(site)
+    r = c.get("/static/replay-data/a.json", headers={"Accept-Encoding": "gzip"})
+    assert r.json() == {"x": "from the gz copy"} and r.headers["content-encoding"] == "gzip" and r.headers["content-type"] == "application/json"
+    again = c.get("/static/replay-data/a.json", headers={"Accept-Encoding": "gzip", "If-None-Match": r.headers["etag"]})
+    assert again.status_code == 304
+    assert c.get("/static/replay-data/a.json", headers={"Accept-Encoding": "identity"}).json() == {"x": "from the plain file"}
+    assert c.get("/static/replay-data/b.json", headers={"Accept-Encoding": "gzip"}).json() == {"x": 2}   # no copy: the plain file
+    assert c.get("/static/replay-data/none.json", headers={"Accept-Encoding": "gzip"}).status_code == 404
+
+
+def test_static_cache_times(client):
+    from node.app import static_cache
+    assert static_cache("replay-data/p1b.json", live=True) == "public, max-age=600"
+    assert static_cache("link-preview.png", live=True) == "public, max-age=3600"
+    assert static_cache("nav.js", live=True) == "no-cache"
+    assert static_cache("replay-data/p1b.json", live=False) == "no-store"

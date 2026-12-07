@@ -25,6 +25,8 @@ from urllib.parse import quote
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
+from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
@@ -75,7 +77,7 @@ class State:
 S = State()
 app = FastAPI()
 # The Replay demo's 10 Hz recordings are up to 5 MB of JSON each; compressed they are about a quarter of that.
-app.add_middleware(GZipMiddleware, minimum_size=20_000)
+app.add_middleware(GZipMiddleware, minimum_size=20_000, compresslevel=5)
 
 
 # ---------------------------------------------------------------- helpers
@@ -1098,7 +1100,42 @@ class NoCacheStatic(StaticFiles):
         return r
 
 
-app.mount("/static", NoCacheStatic(directory=HERE / "static"), name="static")
+class SiteStatic(StaticFiles):
+    """Static files that stay quick when many people open the site at once (2026-12-07). Compressing the Replay data on every
+    request kept the one small CPU busy: with 30 visitors at once, pairs.json took 11 s. So the image holds a ready-made
+    <file>.json.gz beside each recording (see the Dockerfile), and browsers keep what rarely changes."""
+
+    async def get_response(self, path, scope):
+        r = None
+        if path.endswith(".json") and "gzip" in Headers(scope=scope).get("accept-encoding", ""):
+            try:
+                r = await super().get_response(path + ".gz", scope)
+                if r.status_code == 200:
+                    r.headers.update({"Content-Type": "application/json", "Content-Encoding": "gzip"})
+            except HTTPException:   # no ready-made copy (local runs): the middleware compresses it
+                r = None
+        if r is None:
+            r = await super().get_response(path, scope)
+        r.headers["Cache-Control"] = static_cache(path)
+        if path.endswith(".json"):
+            r.headers["Vary"] = "Accept-Encoding"
+        return r
+
+
+ON_FLY = bool(os.environ.get("FLY_APP_NAME"))   # set by Fly; local runs never cache, so edits show at once
+
+
+def static_cache(path, live=ON_FLY):
+    if not live:
+        return NO_CACHE["Cache-Control"]
+    if path.startswith("replay-data/"):
+        return "public, max-age=600"
+    if path.endswith((".png", ".svg", ".woff2")):
+        return "public, max-age=3600"
+    return "no-cache"   # scripts and styles: keep a copy, but check it's current each time
+
+
+app.mount("/static", SiteStatic(directory=HERE / "static"), name="static")
 # Local only: mock-up stages live in ../mock-ups/, which .dockerignore keeps out of the image, so this never exists online.
 if (HERE.parent / "mock-ups").is_dir():
     app.mount("/mock", NoCacheStatic(directory=HERE.parent / "mock-ups"), name="mock")
